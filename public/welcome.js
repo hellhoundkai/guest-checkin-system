@@ -267,7 +267,7 @@
   btnHideControls.addEventListener('click', () => {
     const hidden = document.body.classList.toggle('controls-hidden');
     btnHideControls.classList.toggle('active', hidden);
-    btnHideControls.textContent = hidden ? '📸 按鈕已淡化' : '📸 淡化底部按鈕';
+    btnHideControls.textContent = hidden ? '📸 按鈕已淡化' : '📸 淡化右下按鈕';
   });
 
   btnFullscreen.addEventListener('click', async () => {
