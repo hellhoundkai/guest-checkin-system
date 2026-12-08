@@ -1,26 +1,100 @@
 (() => {
   const BANNER_KEY = 'guest_welcome_banner_v1';
+  const THEME_KEY = 'guest_welcome_theme_v1';
+
+  const THEMES = [
+    { id: 'theme-royal', label: '🎨 主題：皇家藍金' },
+    { id: 'theme-crimson', label: '🎨 主題：典禮紅金' },
+    { id: 'theme-ivory', label: '🎨 主題：象牙白金' }
+  ];
 
   let allGuests = [];
   let checkedInList = [];
   let currentGuestId = null;
-  let autoFollowLatest = true;
+  let lastRenderedGuestSig = '';
 
   const syncPill = document.getElementById('syncPill');
   const syncText = document.getElementById('syncText');
+  const emblemWrap = document.getElementById('emblemWrap');
   const welcomeKicker = document.getElementById('welcomeKicker');
   const showcaseArea = document.getElementById('showcaseArea');
   const btnPrev = document.getElementById('btnPrev');
   const btnNext = document.getElementById('btnNext');
+  const waitingBadge = document.getElementById('waitingBadge');
   const counterPill = document.getElementById('counterPill');
   const btnJumpLatest = document.getElementById('btnJumpLatest');
-  const btnAutoFollow = document.getElementById('btnAutoFollow');
+  const btnThemeSwitch = document.getElementById('btnThemeSwitch');
   const btnEditBanner = document.getElementById('btnEditBanner');
   const btnHideControls = document.getElementById('btnHideControls');
   const btnFullscreen = document.getElementById('btnFullscreen');
 
   const savedBanner = localStorage.getItem(BANNER_KEY);
   if (savedBanner) welcomeKicker.textContent = savedBanner;
+
+  let themeIndex = Math.max(0, THEMES.findIndex(t => t.id === localStorage.getItem(THEME_KEY)));
+  function applyTheme(idx) {
+    themeIndex = idx % THEMES.length;
+    document.body.classList.remove('theme-royal', 'theme-crimson', 'theme-ivory');
+    const theme = THEMES[themeIndex];
+    if (theme.id !== 'theme-royal') document.body.classList.add(theme.id);
+    btnThemeSwitch.textContent = theme.label;
+    localStorage.setItem(THEME_KEY, theme.id);
+  }
+  applyTheme(themeIndex);
+  btnThemeSwitch.addEventListener('click', () => applyTheme(themeIndex + 1));
+
+  function initParticles() {
+    const canvas = document.getElementById('goldParticles');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    let width = 0;
+    let height = 0;
+    const particles = [];
+    const COUNT = 46;
+
+    function resize() {
+      width = canvas.width = window.innerWidth;
+      height = canvas.height = window.innerHeight;
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    for (let i = 0; i < COUNT; i++) {
+      particles.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: Math.random() * 2.6 + 0.9,
+        vy: -(Math.random() * 0.28 + 0.08),
+        vx: (Math.random() - 0.5) * 0.18,
+        alpha: Math.random() * 0.55 + 0.15,
+        phase: Math.random() * Math.PI * 2
+      });
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+      const rgb = getComputedStyle(document.body).getPropertyValue('--particle-color').trim() || '245, 208, 120';
+      for (const p of particles) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.phase += 0.015;
+        if (p.y < -10) { p.y = height + 10; p.x = Math.random() * width; }
+        if (p.x < -10) p.x = width + 10;
+        if (p.x > width + 10) p.x = -10;
+        const a = p.alpha * (0.65 + 0.35 * Math.sin(p.phase));
+        const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r * 3.2);
+        grad.addColorStop(0, `rgba(${rgb}, ${a})`);
+        grad.addColorStop(1, `rgba(${rgb}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r * 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      requestAnimationFrame(draw);
+    }
+    requestAnimationFrame(draw);
+  }
+  initParticles();
 
   function escapeHtml(str) {
     return String(str || '')
@@ -31,7 +105,8 @@
       .replace(/'/g, '&#39;');
   }
 
-  function rebuildCheckedInList(preferGuestId = null) {
+  function rebuildCheckedInList() {
+    const prevId = currentGuestId;
     checkedInList = allGuests
       .filter(g => g.checkedIn)
       .sort((a, b) => {
@@ -42,17 +117,17 @@
 
     if (checkedInList.length === 0) {
       currentGuestId = null;
-      render();
+      render(true);
       return;
     }
 
-    if (preferGuestId && checkedInList.some(g => g.id === preferGuestId)) {
-      currentGuestId = preferGuestId;
-    } else if (!currentGuestId || !checkedInList.some(g => g.id === currentGuestId)) {
-      currentGuestId = checkedInList[checkedInList.length - 1].id;
+    if (!currentGuestId || !checkedInList.some(g => g.id === currentGuestId)) {
+      currentGuestId = checkedInList[0].id;
+      render(true);
+      return;
     }
 
-    render();
+    render(prevId !== currentGuestId);
   }
 
   function getCurrentIndex() {
@@ -60,41 +135,61 @@
     return checkedInList.findIndex(g => g.id === currentGuestId);
   }
 
-  function render() {
+  function render(forceShowcase = false) {
     const total = checkedInList.length;
     const idx = getCurrentIndex();
 
     if (total === 0 || idx === -1) {
-      showcaseArea.innerHTML = `
-        <div class="waiting-empty">
-          <div class="waiting-empty-title">歡迎蒞臨指導</div>
-          <div class="waiting-empty-sub">來賓於報到台完成報到後，將自動顯示貴賓姓名與單位供合影留念</div>
-        </div>
-      `;
+      if (lastRenderedGuestSig !== '__EMPTY__') {
+        lastRenderedGuestSig = '__EMPTY__';
+        showcaseArea.innerHTML = `
+          <div class="waiting-empty">
+            <div class="waiting-empty-title">歡迎蒞臨指導</div>
+            <div class="waiting-empty-sub">貴賓完成報到後，將顯示於此舞台供合影留念</div>
+          </div>
+        `;
+      }
       counterPill.textContent = '尚無已報到來賓';
       btnPrev.disabled = true;
       btnNext.disabled = true;
+      btnNext.classList.remove('has-waiting');
+      waitingBadge.style.display = 'none';
       btnJumpLatest.style.display = 'none';
       return;
     }
 
     const guest = checkedInList[idx];
-    const orgHtml = guest.organization ? `<div class="guest-org">${escapeHtml(guest.organization)}</div>` : '';
-    const titleHtml = guest.title ? `<div class="guest-title-badge">${escapeHtml(guest.title)}</div>` : '';
+    const sig = `${guest.id}|${guest.name}|${guest.organization}|${guest.title}`;
+    if (forceShowcase || sig !== lastRenderedGuestSig) {
+      lastRenderedGuestSig = sig;
+      const orgHtml = guest.organization ? `<div class="guest-org">${escapeHtml(guest.organization)}</div>` : '';
+      const titleHtml = guest.title ? `<div class="guest-title-badge">${escapeHtml(guest.title)}</div>` : '';
 
-    showcaseArea.innerHTML = `
-      <div class="guest-showcase" key="${escapeHtml(guest.id)}">
-        ${orgHtml}
-        ${titleHtml}
-        <div class="guest-name">${escapeHtml(guest.name)}</div>
-        <div class="guest-honorific">蒞 臨 指 導</div>
-      </div>
-    `;
+      showcaseArea.innerHTML = `
+        <div class="guest-showcase">
+          ${orgHtml}
+          ${titleHtml}
+          <div class="guest-name">${escapeHtml(guest.name)}</div>
+          <div class="honor-divider">蒞 臨 指 導</div>
+        </div>
+      `;
+    }
 
+    const remainingAfter = total - 1 - idx;
     counterPill.textContent = `第 ${idx + 1} 位 ／ 共 ${total} 位已報到`;
     btnPrev.disabled = idx <= 0;
-    btnNext.disabled = idx >= total - 1;
-    btnJumpLatest.style.display = idx < total - 1 ? 'inline-flex' : 'none';
+    btnNext.disabled = remainingAfter <= 0;
+
+    if (remainingAfter > 0) {
+      btnNext.classList.add('has-waiting');
+      waitingBadge.style.display = 'inline-block';
+      waitingBadge.textContent = `+${remainingAfter}`;
+      btnJumpLatest.style.display = remainingAfter > 1 ? 'inline-flex' : 'none';
+    } else {
+      btnNext.classList.remove('has-waiting');
+      waitingBadge.style.display = 'none';
+      btnJumpLatest.style.display = 'none';
+    }
   }
 
   function connectSSE() {
@@ -107,11 +202,7 @@
       try {
         const data = JSON.parse(evt.data);
         allGuests = Array.isArray(data.guests) ? data.guests : [];
-        let preferId = null;
-        if (autoFollowLatest && data.reason === 'checkin' && data.meta?.guestId) {
-          preferId = data.meta.guestId;
-        }
-        rebuildCheckedInList(preferId);
+        rebuildCheckedInList();
       } catch {}
     });
     es.onerror = () => {
@@ -133,7 +224,7 @@
     const idx = getCurrentIndex();
     if (idx > 0) {
       currentGuestId = checkedInList[idx - 1].id;
-      render();
+      render(true);
     }
   }
 
@@ -141,7 +232,7 @@
     const idx = getCurrentIndex();
     if (idx >= 0 && idx < checkedInList.length - 1) {
       currentGuestId = checkedInList[idx + 1].id;
-      render();
+      render(true);
     }
   }
 
@@ -150,7 +241,7 @@
   btnJumpLatest.addEventListener('click', () => {
     if (checkedInList.length > 0) {
       currentGuestId = checkedInList[checkedInList.length - 1].id;
-      render();
+      render(true);
     }
   });
 
@@ -163,12 +254,6 @@
     }
   });
 
-  btnAutoFollow.addEventListener('click', () => {
-    autoFollowLatest = !autoFollowLatest;
-    btnAutoFollow.classList.toggle('active', autoFollowLatest);
-    btnAutoFollow.textContent = autoFollowLatest ? '⚡ 自動顯示最新：開' : '⚡ 自動顯示最新：關';
-  });
-
   function editBannerText() {
     const next = prompt('請輸入大螢幕上方的歡迎詞：', welcomeKicker.textContent);
     if (next !== null && next.trim()) {
@@ -177,12 +262,12 @@
     }
   }
   btnEditBanner.addEventListener('click', editBannerText);
-  welcomeKicker.addEventListener('click', editBannerText);
+  emblemWrap.addEventListener('click', editBannerText);
 
   btnHideControls.addEventListener('click', () => {
     const hidden = document.body.classList.toggle('controls-hidden');
     btnHideControls.classList.toggle('active', hidden);
-    btnHideControls.textContent = hidden ? '📸 按鈕已淡化' : '📸 拍照淡化按鈕';
+    btnHideControls.textContent = hidden ? '📸 按鈕已淡化' : '📸 淡化底部按鈕';
   });
 
   btnFullscreen.addEventListener('click', async () => {
