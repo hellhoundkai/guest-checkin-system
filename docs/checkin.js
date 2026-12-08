@@ -1,0 +1,778 @@
+(() => {
+  const STORAGE_KEY = 'guest_checkin_guests_v1';
+  const ROOM_KEY = 'guest_checkin_room_id_v1';
+  const CHANNEL_NAME = 'guest-checkin-sync-channel';
+
+  let guests = loadGuests();
+  let roomId = loadOrCreateRoomId();
+  let currentFilter = 'all';
+  let searchQuery = '';
+  let selectedFile = null;
+
+  // PeerJS 與 BroadcastChannel
+  let peer = null;
+  const peerConnections = new Map(); // peerId -> DataConnection
+  const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
+
+  // DOM 元素
+  const syncPill = document.getElementById('syncPill');
+  const syncText = document.getElementById('syncText');
+  const btnOpenPrincipal = document.getElementById('btnOpenPrincipal');
+  const modalOpenPrincipal = document.getElementById('modalOpenPrincipal');
+
+  const statTotal = document.getElementById('statTotal');
+  const statCheckedIn = document.getElementById('statCheckedIn');
+  const statPending = document.getElementById('statPending');
+  const statIntroduced = document.getElementById('statIntroduced');
+
+  const tabAllCount = document.getElementById('tabAllCount');
+  const tabUncheckedCount = document.getElementById('tabUncheckedCount');
+  const tabCheckedCount = document.getElementById('tabCheckedCount');
+  const tabIntroducedCount = document.getElementById('tabIntroducedCount');
+
+  const searchInput = document.getElementById('searchInput');
+  const filterTabs = document.getElementById('filterTabs');
+  const guestTableBody = document.getElementById('guestTableBody');
+  const emptyState = document.getElementById('emptyState');
+  const emptyTitle = document.getElementById('emptyTitle');
+  const emptyDesc = document.getElementById('emptyDesc');
+
+  const guestModal = document.getElementById('guestModal');
+  const guestModalTitle = document.getElementById('guestModalTitle');
+  const guestForm = document.getElementById('guestForm');
+  const editGuestId = document.getElementById('editGuestId');
+  const inputName = document.getElementById('inputName');
+  const inputOrg = document.getElementById('inputOrg');
+  const inputTitle = document.getElementById('inputTitle');
+  const immediateCheckinWrap = document.getElementById('immediateCheckinWrap');
+  const inputImmediateCheckin = document.getElementById('inputImmediateCheckin');
+
+  const uploadModal = document.getElementById('uploadModal');
+  const uploadForm = document.getElementById('uploadForm');
+  const dropzone = document.getElementById('dropzone');
+  const excelFileInput = document.getElementById('excelFileInput');
+  const selectedFileName = document.getElementById('selectedFileName');
+
+  const qrModal = document.getElementById('qrModal');
+  const qrContainer = document.getElementById('qrContainer');
+  const roomCodeDisplay = document.getElementById('roomCodeDisplay');
+  const principalUrlInput = document.getElementById('principalUrlInput');
+  const toastContainer = document.getElementById('toastContainer');
+
+  // 工具函式
+  function generateId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+      return window.crypto.randomUUID();
+    }
+    return 'g-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 9);
+  }
+
+  function generateRoomId() {
+    const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+    let code = '';
+    for (let i = 0; i < 8; i++) {
+      code += chars[Math.floor(Math.random() * chars.length)];
+    }
+    return 'gcs-' + code;
+  }
+
+  function loadOrCreateRoomId() {
+    let saved = localStorage.getItem(ROOM_KEY);
+    if (!saved || !/^gcs-[a-z0-9]{6,12}$/.test(saved)) {
+      saved = generateRoomId();
+      localStorage.setItem(ROOM_KEY, saved);
+    }
+    return saved;
+  }
+
+  function loadGuests() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  function saveGuests() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(guests));
+  }
+
+  function getPrincipalUrl() {
+    const url = new URL('./principal.html', window.location.href);
+    url.searchParams.set('room', roomId);
+    return url.toString();
+  }
+
+  function updatePrincipalLinks() {
+    const url = getPrincipalUrl();
+    btnOpenPrincipal.href = url;
+    modalOpenPrincipal.href = url;
+  }
+
+  function escapeHtml(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function formatTime(iso) {
+    if (!iso) return '—';
+    return new Date(iso).toLocaleTimeString('zh-TW', {
+      hour12: false,
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit'
+    });
+  }
+
+  function showToast(message, type = 'info') {
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = message;
+    toastContainer.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 0.25s';
+      setTimeout(() => el.remove(), 260);
+    }, 2800);
+  }
+
+  function openModal(modalEl) {
+    modalEl.classList.add('open');
+  }
+
+  function closeModal(modalEl) {
+    modalEl.classList.remove('open');
+  }
+
+  // 同步廣播給所有校長畫面（本機分頁 + 跨裝置 PeerJS）
+  function broadcastSync(reason = 'update', meta = {}) {
+    saveGuests();
+    const payload = {
+      type: 'sync',
+      reason,
+      meta,
+      guests,
+      roomId,
+      timestamp: new Date().toISOString()
+    };
+
+    if (bc) {
+      bc.postMessage(payload);
+    }
+
+    for (const [pid, conn] of peerConnections.entries()) {
+      if (conn && conn.open) {
+        try {
+          conn.send(payload);
+        } catch {
+          peerConnections.delete(pid);
+        }
+      } else {
+        peerConnections.delete(pid);
+      }
+    }
+    updateSyncStatusUI();
+  }
+
+  function updateSyncStatusUI() {
+    const count = peerConnections.size;
+    if (!peer || peer.disconnected || peer.destroyed) {
+      syncPill.classList.add('offline');
+      syncText.textContent = '連線伺服器重連中...';
+      return;
+    }
+    syncPill.classList.remove('offline');
+    syncText.textContent = count > 0
+      ? `即時同步中・已連線 ${count} 台校長裝置`
+      : '即時同步待命中（可掃 QR Code 連線）';
+  }
+
+  // 處理來自校長端的操作指令（例如：介紹完畢 / 復原）
+  function handleRemoteAction(msg) {
+    if (!msg || typeof msg !== 'object') return;
+    if (msg.type === 'request-sync') {
+      broadcastSync('init', {});
+      return;
+    }
+    if (msg.type === 'set-introduced' && msg.id) {
+      const guest = guests.find(g => g.id === msg.id);
+      if (!guest || !guest.checkedIn) return;
+      guest.introduced = Boolean(msg.introduced);
+      guest.introducedAt = guest.introduced ? new Date().toISOString() : null;
+      render();
+      broadcastSync(guest.introduced ? 'introduced' : 'unintroduced', {
+        guestId: guest.id,
+        guestName: guest.name
+      });
+      showToast(
+        guest.introduced ? `校長已介紹完畢：${guest.name}` : `校長已將 ${guest.name} 復原為待介紹`,
+        guest.introduced ? 'success' : 'info'
+      );
+    }
+  }
+
+  // 同裝置分頁同步
+  if (bc) {
+    bc.onmessage = (evt) => {
+      handleRemoteAction(evt.data);
+    };
+  }
+
+  // 初始化 PeerJS（報到台作為 Host）
+  function initPeerHost() {
+    if (typeof Peer === 'undefined') {
+      syncPill.classList.add('offline');
+      syncText.textContent = '僅本機分頁同步';
+      return;
+    }
+
+    if (peer) {
+      try { peer.destroy(); } catch {}
+      peerConnections.clear();
+    }
+
+    peer = new Peer(roomId, { debug: 0 });
+
+    peer.on('open', () => {
+      updateSyncStatusUI();
+    });
+
+    peer.on('connection', (conn) => {
+      conn.on('open', () => {
+        peerConnections.set(conn.peer, conn);
+        updateSyncStatusUI();
+        conn.send({
+          type: 'sync',
+          reason: 'init',
+          meta: {},
+          guests,
+          roomId,
+          timestamp: new Date().toISOString()
+        });
+        showToast('校長裝置已成功連線！', 'success');
+      });
+
+      conn.on('data', (data) => {
+        if (data && data.type === 'ping') {
+          if (conn.open) conn.send({ type: 'pong' });
+          return;
+        }
+        handleRemoteAction(data);
+      });
+
+      conn.on('close', () => {
+        peerConnections.delete(conn.peer);
+        updateSyncStatusUI();
+      });
+
+      conn.on('error', () => {
+        peerConnections.delete(conn.peer);
+        updateSyncStatusUI();
+      });
+    });
+
+    peer.on('disconnected', () => {
+      updateSyncStatusUI();
+      setTimeout(() => {
+        if (peer && !peer.destroyed && peer.disconnected) {
+          try { peer.reconnect(); } catch {}
+        }
+      }, 3000);
+    });
+
+    peer.on('error', (err) => {
+      if (err.type === 'unavailable-id') {
+        // 如果同一個房間代碼已被另一分頁佔用，自動換一個新代碼
+        roomId = generateRoomId();
+        localStorage.setItem(ROOM_KEY, roomId);
+        updatePrincipalLinks();
+        setTimeout(initPeerHost, 600);
+        return;
+      }
+      updateSyncStatusUI();
+    });
+  }
+
+  // 渲染畫面
+  function render() {
+    const total = guests.length;
+    const checkedCount = guests.filter(g => g.checkedIn).length;
+    const uncheckedCount = total - checkedCount;
+    const introducedCount = guests.filter(g => g.introduced).length;
+
+    statTotal.textContent = total;
+    statCheckedIn.textContent = checkedCount;
+    statPending.textContent = uncheckedCount;
+    statIntroduced.textContent = introducedCount;
+
+    tabAllCount.textContent = total;
+    tabUncheckedCount.textContent = uncheckedCount;
+    tabCheckedCount.textContent = checkedCount;
+    tabIntroducedCount.textContent = introducedCount;
+
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = guests.filter(g => {
+      if (currentFilter === 'unchecked' && g.checkedIn) return false;
+      if (currentFilter === 'checked' && !g.checkedIn) return false;
+      if (currentFilter === 'introduced' && !g.introduced) return false;
+      if (q) {
+        const hay = `${g.name} ${g.organization} ${g.title}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      guestTableBody.innerHTML = '';
+      emptyState.style.display = 'block';
+      if (guests.length === 0) {
+        emptyTitle.textContent = '目前尚無來賓名單';
+        emptyDesc.textContent = '請點選上方「上傳 Excel 名單」或「新增來賓」開始建立名單。';
+      } else {
+        emptyTitle.textContent = '沒有符合條件的來賓';
+        emptyDesc.textContent = '請嘗試切換篩選條件或清除搜尋關鍵字。';
+      }
+      return;
+    }
+
+    emptyState.style.display = 'none';
+    guestTableBody.innerHTML = filtered.map(g => {
+      let introBadge = '<span class="badge badge-pending">尚未報到</span>';
+      if (g.checkedIn && !g.introduced) {
+        introBadge = '<span class="badge badge-waiting">⏳ 待校長介紹</span>';
+      } else if (g.introduced) {
+        introBadge = `<span class="badge badge-done">✓ 已介紹 (${formatTime(g.introducedAt)})</span>`;
+      }
+
+      return `
+        <tr class="${g.checkedIn ? 'is-checked-in' : ''}" data-id="${escapeHtml(g.id)}">
+          <td>
+            <label class="checkin-label">
+              <input
+                type="checkbox"
+                class="checkin-checkbox"
+                data-action="toggle-checkin"
+                data-id="${escapeHtml(g.id)}"
+                ${g.checkedIn ? 'checked' : ''}
+              />
+              <span>${g.checkedIn ? '已報到' : '報到'}</span>
+            </label>
+          </td>
+          <td class="guest-name-cell">${escapeHtml(g.name)}</td>
+          <td>${escapeHtml(g.organization) || '<span style="color:#94a3b8;">—</span>'}</td>
+          <td>${escapeHtml(g.title) || '<span style="color:#94a3b8;">—</span>'}</td>
+          <td class="time-text">${formatTime(g.checkedInAt)}</td>
+          <td>${introBadge}</td>
+          <td>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-outline btn-sm" data-action="edit" data-id="${escapeHtml(g.id)}" type="button">編輯</button>
+              <button class="btn btn-danger-outline btn-sm" data-action="delete" data-id="${escapeHtml(g.id)}" type="button">刪除</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  // Excel 欄位智慧解析
+  function pickColumnValue(row, keys, useFallback, colIndex) {
+    for (const key of keys) {
+      if (row[key] !== undefined && String(row[key]).trim() !== '') {
+        return String(row[key]).trim();
+      }
+    }
+    const rowKeys = Object.keys(row);
+    for (const rk of rowKeys) {
+      const normalized = rk.trim().toLowerCase();
+      if (keys.some(k => normalized === k.toLowerCase() || normalized.includes(k.toLowerCase()))) {
+        if (String(row[rk]).trim() !== '') {
+          return String(row[rk]).trim();
+        }
+      }
+    }
+    if (useFallback && rowKeys[colIndex] !== undefined) {
+      return String(row[rowKeys[colIndex]] || '').trim();
+    }
+    return '';
+  }
+
+  // 下載 Excel 範本
+  function downloadTemplate() {
+    if (typeof XLSX === 'undefined') {
+      showToast('Excel 元件尚未載入完成，請稍後再試', 'error');
+      return;
+    }
+    const sampleData = [
+      { 姓名: '王大明', 單位: '台北市教育局', 職稱: '局長' },
+      { 姓名: '林美華', 單位: '國立台灣大學', 職稱: '副校長' },
+      { 姓名: '陳志豪', 單位: '家長會', 職稱: '會長' }
+    ];
+    const ws = XLSX.utils.json_to_sheet(sampleData);
+    ws['!cols'] = [{ wch: 16 }, { wch: 24 }, { wch: 16 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '來賓名單');
+    XLSX.writeFile(wb, '來賓名單範本.xlsx');
+    showToast('已下載 Excel 範本', 'success');
+  }
+
+  // 匯出報到紀錄
+  function exportExcel() {
+    if (typeof XLSX === 'undefined') {
+      showToast('Excel 元件尚未載入完成，請稍後再試', 'error');
+      return;
+    }
+    const fmt = iso => iso ? new Date(iso).toLocaleString('zh-TW', { hour12: false }) : '';
+    const rows = guests.map((g, idx) => ({
+      編號: idx + 1,
+      姓名: g.name,
+      單位: g.organization,
+      職稱: g.title,
+      報到狀態: g.checkedIn ? '已報到' : '未報到',
+      報到時間: fmt(g.checkedInAt),
+      校長介紹狀態: g.introduced ? '已介紹完畢' : (g.checkedIn ? '待介紹' : '-'),
+      介紹完成時間: fmt(g.introducedAt)
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(rows.length > 0 ? rows : [
+      { 編號: '', 姓名: '', 單位: '', 職稱: '', 報到狀態: '', 報到時間: '', 校長介紹狀態: '', 介紹完成時間: '' }
+    ]);
+    ws['!cols'] = [
+      { wch: 8 }, { wch: 16 }, { wch: 24 }, { wch: 16 },
+      { wch: 12 }, { wch: 22 }, { wch: 14 }, { wch: 22 }
+    ];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, '報到紀錄');
+    const dateStr = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `來賓報到紀錄_${dateStr}.xlsx`);
+    showToast('已匯出報到紀錄 Excel', 'success');
+  }
+
+  // 顯示 QR Code
+  function renderQrModal() {
+    const url = getPrincipalUrl();
+    principalUrlInput.value = url;
+    roomCodeDisplay.textContent = roomId;
+    qrContainer.innerHTML = '';
+    if (typeof QRCode !== 'undefined') {
+      new QRCode(qrContainer, {
+        text: url,
+        width: 210,
+        height: 210,
+        colorDark: '#1e293b',
+        colorLight: '#ffffff',
+        correctLevel: QRCode.CorrectLevel.M
+      });
+    } else {
+      qrContainer.textContent = '請直接複製下方網址開啟';
+    }
+  }
+
+  // 事件綁定：搜尋與篩選
+  searchInput.addEventListener('input', (e) => {
+    searchQuery = e.target.value;
+    render();
+  });
+
+  filterTabs.addEventListener('click', (e) => {
+    const btn = e.target.closest('.filter-tab');
+    if (!btn) return;
+    currentFilter = btn.dataset.filter;
+    filterTabs.querySelectorAll('.filter-tab').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    render();
+  });
+
+  // 事件：勾選報到
+  guestTableBody.addEventListener('change', (e) => {
+    const checkbox = e.target.closest('[data-action="toggle-checkin"]');
+    if (!checkbox) return;
+    const guest = guests.find(g => g.id === checkbox.dataset.id);
+    if (!guest) return;
+
+    const checkedIn = checkbox.checked;
+    const now = new Date().toISOString();
+    guest.checkedIn = checkedIn;
+    if (checkedIn) {
+      guest.checkedInAt = now;
+    } else {
+      guest.checkedInAt = null;
+      guest.introduced = false;
+      guest.introducedAt = null;
+    }
+
+    render();
+    broadcastSync(checkedIn ? 'checkin' : 'uncheckin', { guestId: guest.id, guestName: guest.name });
+    showToast(checkedIn ? `✓ ${guest.name} 已報到（已同步至校長畫面）` : `已取消 ${guest.name} 的報到`, checkedIn ? 'success' : 'info');
+  });
+
+  // 事件：編輯 / 刪除
+  guestTableBody.addEventListener('click', (e) => {
+    const editBtn = e.target.closest('[data-action="edit"]');
+    if (editBtn) {
+      const guest = guests.find(g => g.id === editBtn.dataset.id);
+      if (!guest) return;
+      editGuestId.value = guest.id;
+      guestModalTitle.textContent = '編輯來賓資料';
+      inputName.value = guest.name;
+      inputOrg.value = guest.organization;
+      inputTitle.value = guest.title;
+      immediateCheckinWrap.style.display = 'none';
+      openModal(guestModal);
+      inputName.focus();
+      return;
+    }
+
+    const delBtn = e.target.closest('[data-action="delete"]');
+    if (delBtn) {
+      const idx = guests.findIndex(g => g.id === delBtn.dataset.id);
+      if (idx === -1) return;
+      const target = guests[idx];
+      if (!confirm(`確定要刪除來賓「${target.name}」嗎？`)) return;
+      guests.splice(idx, 1);
+      render();
+      broadcastSync('delete', { guestId: target.id, guestName: target.name });
+      showToast(`已刪除 ${target.name}`, 'info');
+    }
+  });
+
+  // 新增 / 編輯送出
+  document.getElementById('btnAddGuest').addEventListener('click', () => {
+    editGuestId.value = '';
+    guestModalTitle.textContent = '新增來賓';
+    guestForm.reset();
+    immediateCheckinWrap.style.display = 'flex';
+    openModal(guestModal);
+    inputName.focus();
+  });
+
+  guestForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const id = editGuestId.value;
+    const name = inputName.value.trim();
+    const organization = inputOrg.value.trim();
+    const title = inputTitle.value.trim();
+
+    if (!name) {
+      showToast('請輸入來賓姓名', 'error');
+      return;
+    }
+
+    const now = new Date().toISOString();
+    if (id) {
+      const guest = guests.find(g => g.id === id);
+      if (guest) {
+        guest.name = name;
+        guest.organization = organization;
+        guest.title = title;
+        render();
+        broadcastSync('update', { guestId: guest.id, guestName: guest.name });
+        showToast(`已更新 ${name} 的資料`, 'success');
+      }
+    } else {
+      const checkedIn = inputImmediateCheckin.checked;
+      const newGuest = {
+        id: generateId(),
+        name,
+        organization,
+        title,
+        checkedIn,
+        checkedInAt: checkedIn ? now : null,
+        introduced: false,
+        introducedAt: null,
+        createdAt: now
+      };
+      guests.push(newGuest);
+      render();
+      broadcastSync(checkedIn ? 'checkin' : 'add', { guestId: newGuest.id, guestName: newGuest.name });
+      showToast(checkedIn ? `已新增並報到：${name}` : `已新增來賓：${name}`, 'success');
+    }
+    closeModal(guestModal);
+  });
+
+  // 上傳 Excel
+  document.getElementById('btnUploadExcel').addEventListener('click', () => {
+    selectedFile = null;
+    excelFileInput.value = '';
+    selectedFileName.textContent = '';
+    uploadForm.querySelector('input[name="uploadMode"][value="append"]').checked = true;
+    openModal(uploadModal);
+  });
+
+  dropzone.addEventListener('click', () => excelFileInput.click());
+  dropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropzone.classList.add('dragover');
+  });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    if (e.dataTransfer.files.length > 0) {
+      selectedFile = e.dataTransfer.files[0];
+      selectedFileName.textContent = `已選擇：${selectedFile.name}`;
+    }
+  });
+  excelFileInput.addEventListener('change', () => {
+    if (excelFileInput.files.length > 0) {
+      selectedFile = excelFileInput.files[0];
+      selectedFileName.textContent = `已選擇：${selectedFile.name}`;
+    }
+  });
+
+  uploadForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!selectedFile) {
+      showToast('請先選擇要上傳的 Excel 檔案', 'error');
+      return;
+    }
+    if (typeof XLSX === 'undefined') {
+      showToast('Excel 解析元件尚未載入，請確認網路連線', 'error');
+      return;
+    }
+
+    const mode = uploadForm.querySelector('input[name="uploadMode"]:checked').value;
+    if (mode === 'replace' && guests.length > 0) {
+      if (!confirm('選擇「覆蓋現有名單」將清除現有的報到與介紹紀錄，確定要繼續嗎？')) {
+        return;
+      }
+    }
+
+    try {
+      const arrayBuffer = await selectedFile.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+      const firstSheetName = workbook.SheetNames[0];
+      if (!firstSheetName) throw new Error('Excel 檔案中沒有工作表');
+
+      const sheet = workbook.Sheets[firstSheetName];
+      const rows = XLSX.utils.sheet_to_json(sheet, { defval: '' });
+      if (rows.length === 0) throw new Error('Excel 工作表中沒有任何資料列');
+
+      const nameKeys = ['姓名', '來賓姓名', '貴賓姓名', '名稱', '名字', 'name'];
+      const orgKeys = ['單位', '服務單位', '機構', '機關', '公司', '學校', '所屬單位', 'organization', 'org', 'unit', 'company'];
+      const titleKeys = ['職稱', '頭銜', '職務', '稱謂', 'title', 'position'];
+
+      const sampleKeys = Object.keys(rows[0]).map(k => k.trim().toLowerCase());
+      const hasRecognizedHeader = sampleKeys.some(k =>
+        nameKeys.some(nk => k.includes(nk.toLowerCase())) ||
+        orgKeys.some(ok => k.includes(ok.toLowerCase())) ||
+        titleKeys.some(tk => k.includes(tk.toLowerCase()))
+      );
+
+      const now = new Date().toISOString();
+      const imported = [];
+      for (const row of rows) {
+        const name = pickColumnValue(row, nameKeys, !hasRecognizedHeader, 0);
+        const organization = pickColumnValue(row, orgKeys, !hasRecognizedHeader, 1);
+        const title = pickColumnValue(row, titleKeys, !hasRecognizedHeader, 2);
+        if (!name) continue;
+
+        imported.push({
+          id: generateId(),
+          name,
+          organization,
+          title,
+          checkedIn: false,
+          checkedInAt: null,
+          introduced: false,
+          introducedAt: null,
+          createdAt: now
+        });
+      }
+
+      if (imported.length === 0) {
+        throw new Error('找不到有效的來賓資料，請確認檔案包含「姓名」、「單位」、「職稱」欄位');
+      }
+
+      if (mode === 'replace') {
+        guests = imported;
+      } else {
+        guests.push(...imported);
+      }
+
+      render();
+      broadcastSync('upload', { count: imported.length, mode });
+      showToast(`成功匯入 ${imported.length} 位來賓！`, 'success');
+      closeModal(uploadModal);
+    } catch (err) {
+      showToast(err.message || '無法解析 Excel 檔案', 'error');
+    }
+  });
+
+  // 範本 / 匯出 / 清空
+  document.getElementById('btnDownloadTemplate').addEventListener('click', downloadTemplate);
+  document.getElementById('btnTemplateInModal').addEventListener('click', downloadTemplate);
+  document.getElementById('btnExportExcel').addEventListener('click', exportExcel);
+
+  document.getElementById('btnClearAll').addEventListener('click', () => {
+    if (guests.length === 0) {
+      showToast('名單已經是空的', 'info');
+      return;
+    }
+    if (!confirm(`確定要清空全部 ${guests.length} 筆來賓名單與報到紀錄嗎？此動作無法復原。`)) {
+      return;
+    }
+    guests = [];
+    render();
+    broadcastSync('clear', {});
+    showToast('已清空全部名單', 'info');
+  });
+
+  // QR Code 彈窗與更換代碼
+  document.getElementById('btnShowQr').addEventListener('click', () => {
+    renderQrModal();
+    openModal(qrModal);
+  });
+
+  document.getElementById('btnRegenRoom').addEventListener('click', () => {
+    if (!confirm('更換連線代碼後，已連線的校長平板需要重新掃描新的 QR Code，確定要更換嗎？')) return;
+    roomId = generateRoomId();
+    localStorage.setItem(ROOM_KEY, roomId);
+    updatePrincipalLinks();
+    initPeerHost();
+    renderQrModal();
+    showToast('已產生新的連線代碼', 'info');
+  });
+
+  document.getElementById('btnCopyUrl').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(principalUrlInput.value);
+      showToast('已複製校長畫面網址', 'success');
+    } catch {
+      principalUrlInput.select();
+      document.execCommand('copy');
+      showToast('已複製校長畫面網址', 'success');
+    }
+  });
+
+  // 關閉彈窗
+  document.querySelectorAll('[data-close-modal]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const modalEl = document.getElementById(btn.dataset.closeModal);
+      if (modalEl) closeModal(modalEl);
+    });
+  });
+
+  [guestModal, uploadModal, qrModal].forEach(backdrop => {
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeModal(backdrop);
+    });
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      [guestModal, uploadModal, qrModal].forEach(closeModal);
+    }
+  });
+
+  // 啟動
+  updatePrincipalLinks();
+  render();
+  initPeerHost();
+})();
