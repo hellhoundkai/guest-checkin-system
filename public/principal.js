@@ -40,6 +40,40 @@
     });
   }
 
+  function getElapsedInfo(iso) {
+    if (!iso) return { text: '', isRecent: true };
+    const diffSec = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+    if (diffSec < 60) {
+      return {
+        text: diffSec < 10 ? '🚶 剛剛報到' : `🚶 ${diffSec} 秒前報到`,
+        isRecent: true
+      };
+    }
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) {
+      return {
+        text: mins < 3 ? `🚶 ${mins} 分鐘前報到` : `⏱ ${mins} 分鐘前報到`,
+        isRecent: mins < 3
+      };
+    }
+    const hrs = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    return {
+      text: remMins > 0 ? `⏱ ${hrs} 小時 ${remMins} 分前報到` : `⏱ ${hrs} 小時前報到`,
+      isRecent: false
+    };
+  }
+
+  function updateElapsedTimers() {
+    document.querySelectorAll('[data-elapsed-at]').forEach(el => {
+      const iso = el.dataset.elapsedAt;
+      const info = getElapsedInfo(iso);
+      el.textContent = info.text;
+      el.classList.toggle('is-recent', info.isRecent);
+      el.classList.toggle('is-ready', !info.isRecent);
+    });
+  }
+
   function showToast(message, type = 'info') {
     const el = document.createElement('div');
     el.className = `toast ${type}`;
@@ -126,6 +160,7 @@
       const newBadge = isNew ? '<span class="new-badge">NEW 剛報到</span>' : '';
 
       if (activeTab === 'waiting') {
+        const elapsed = getElapsedInfo(g.checkedInAt);
         return `
           <article class="p-guest-card waiting ${isNew ? 'new-arrival' : ''}" data-id="${escapeHtml(g.id)}">
             <div class="p-guest-info">
@@ -135,7 +170,10 @@
                 ${newBadge}
               </div>
               <div class="p-guest-name">${escapeHtml(g.name)}</div>
-              <div class="p-guest-time">報到時間：${formatTime(g.checkedInAt)}</div>
+              <div class="p-guest-time">
+                <span class="elapsed-badge ${elapsed.isRecent ? 'is-recent' : 'is-ready'}" data-elapsed-at="${escapeHtml(g.checkedInAt || '')}">${escapeHtml(elapsed.text)}</span>
+                <span>報到時間：${formatTime(g.checkedInAt)}</span>
+              </div>
             </div>
             <button class="btn-introduce" data-action="introduce" data-id="${escapeHtml(g.id)}" type="button">
               ✓ 介紹完畢
@@ -302,4 +340,5 @@
   // 啟動
   fetchGuests();
   connectSSE();
+  setInterval(updateElapsedTimers, 5000);
 })();
