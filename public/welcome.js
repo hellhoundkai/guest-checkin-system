@@ -25,6 +25,12 @@
   const btnJumpLatest = document.getElementById('btnJumpLatest');
   const btnThemeSwitch = document.getElementById('btnThemeSwitch');
   const btnEditBanner = document.getElementById('btnEditBanner');
+  const bannerModal = document.getElementById('bannerModal');
+  const bannerForm = document.getElementById('bannerForm');
+  const bannerTextarea = document.getElementById('bannerTextarea');
+  const btnBannerClose = document.getElementById('btnBannerClose');
+  const btnBannerCancel = document.getElementById('btnBannerCancel');
+  const btnBannerReset = document.getElementById('btnBannerReset');
   const btnHideControls = document.getElementById('btnHideControls');
   const btnFullscreen = document.getElementById('btnFullscreen');
 
@@ -254,15 +260,44 @@
     }
   });
 
-  function editBannerText() {
-    const next = prompt('請輸入大螢幕上方的歡迎詞：', welcomeKicker.textContent);
-    if (next !== null && next.trim()) {
-      welcomeKicker.textContent = next.trim();
-      localStorage.setItem(BANNER_KEY, next.trim());
-    }
+  function openBannerModal() {
+    bannerTextarea.value = welcomeKicker.textContent;
+    bannerModal.classList.add('open');
+    setTimeout(() => bannerTextarea.focus(), 30);
   }
-  btnEditBanner.addEventListener('click', editBannerText);
-  emblemWrap.addEventListener('click', editBannerText);
+
+  function closeBannerModal() {
+    bannerModal.classList.remove('open');
+  }
+
+  btnEditBanner.addEventListener('click', openBannerModal);
+  emblemWrap.addEventListener('click', openBannerModal);
+  btnBannerClose.addEventListener('click', closeBannerModal);
+  btnBannerCancel.addEventListener('click', closeBannerModal);
+
+  bannerModal.addEventListener('click', (e) => {
+    if (e.target === bannerModal) closeBannerModal();
+  });
+
+  btnBannerReset.addEventListener('click', () => {
+    bannerTextarea.value = '誠摯歡迎';
+    bannerTextarea.focus();
+  });
+
+  bannerForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = bannerTextarea.value.replace(/\r\n/g, '\n').trim();
+    if (!text) return;
+    welcomeKicker.textContent = text;
+    localStorage.setItem(BANNER_KEY, text);
+    closeBannerModal();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && bannerModal.classList.contains('open')) {
+      closeBannerModal();
+    }
+  });
 
   btnHideControls.addEventListener('click', () => {
     const hidden = document.body.classList.toggle('controls-hidden');

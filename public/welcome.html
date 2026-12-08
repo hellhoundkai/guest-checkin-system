@@ -292,11 +292,19 @@
     .welcome-kicker {
       display: inline-flex;
       align-items: center;
+      justify-content: center;
       gap: clamp(12px, 2vw, 24px);
       font-size: clamp(1.5rem, 2.8vw, 2.6rem);
       font-weight: 900;
-      letter-spacing: 0.36em;
-      text-indent: 0.36em;
+      letter-spacing: 0.28em;
+      text-indent: 0.28em;
+      line-height: 1.38;
+      max-width: 100%;
+    }
+
+    .welcome-kicker-text {
+      white-space: pre-line;
+      text-align: center;
       background: linear-gradient(90deg, var(--gold-3) 0%, var(--gold-1) 35%, var(--gold-2) 55%, var(--gold-1) 80%, var(--gold-3) 100%);
       background-size: 220% auto;
       -webkit-background-clip: text;
@@ -313,8 +321,9 @@
     .welcome-kicker::before,
     .welcome-kicker::after {
       content: "";
-      width: clamp(36px, 6vw, 90px);
+      width: clamp(32px, 5vw, 84px);
       height: 2px;
+      flex-shrink: 0;
       background: linear-gradient(90deg, transparent, var(--gold-2), transparent);
     }
 
@@ -559,6 +568,81 @@
       width: 190px;
     }
 
+    /* 多行自訂歡迎詞彈窗 */
+    .banner-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 10, 24, 0.68);
+      backdrop-filter: blur(5px);
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      font-family: "Noto Sans TC", sans-serif;
+    }
+
+    .banner-modal-backdrop.open {
+      display: flex;
+    }
+
+    .banner-modal {
+      width: 100%;
+      max-width: 480px;
+      background: #0f172a;
+      color: #f8fafc;
+      border: 1.5px solid var(--gold-border);
+      border-radius: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+    }
+
+    .banner-modal-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .banner-modal-header h2 {
+      margin: 0;
+      font-size: 1.1rem;
+      color: #fde69e;
+    }
+
+    .banner-modal-body {
+      padding: 18px 20px;
+    }
+
+    .banner-modal-body textarea {
+      width: 100%;
+      min-height: 110px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1.5px solid rgba(244, 200, 105, 0.45);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 1.05rem;
+      font-family: inherit;
+      line-height: 1.6;
+      resize: vertical;
+    }
+
+    .banner-modal-body textarea:focus {
+      outline: none;
+      border-color: #f4c869;
+      background: rgba(255, 255, 255, 0.12);
+    }
+
+    .banner-modal-footer {
+      padding: 12px 20px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
     @media (max-width: 760px) {
       .welcome-stage { padding: 66px 18px 96px; }
       .ceremony-card { padding: 24px 18px; border-radius: 20px; }
@@ -637,7 +721,7 @@
           <path d="M84 28C96 26 106 19 112 10M86 33C96 33 105 29 110 22" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
         </svg>
         <div class="emblem-en">HONORED GUEST</div>
-        <div id="welcomeKicker" class="welcome-kicker">誠摯歡迎</div>
+        <div class="welcome-kicker"><span id="welcomeKicker" class="welcome-kicker-text">誠摯歡迎</span></div>
       </div>
 
       <div id="showcaseArea" style="width: 100%; display: flex; justify-content: center;"></div>
@@ -655,7 +739,30 @@
     <button id="btnJumpLatest" class="latest-btn" type="button" style="display: none;">最新報到 ⏭</button>
   </nav>
 
-  <script src="/welcome.js?v=3"></script>
+  <!-- 多行自訂歡迎詞彈窗 -->
+  <div id="bannerModal" class="banner-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="bannerModalTitle">
+    <div class="banner-modal">
+      <div class="banner-modal-header">
+        <h2 id="bannerModalTitle">✏️ 自訂上方歡迎詞（可按 Enter 換行）</h2>
+        <button id="btnBannerClose" class="ghost-btn" type="button" style="padding: 4px 10px;">✕</button>
+      </div>
+      <form id="bannerForm">
+        <div class="banner-modal-body">
+          <textarea id="bannerTextarea" placeholder="例如：&#10;○○國民小學 115 週年校慶&#10;誠摯歡迎"></textarea>
+          <div style="margin-top: 8px; font-size: 0.84rem; color: #94a3b8;">
+            提示：直接按 Enter 鍵即可換行，套用後會自動記住設定。
+          </div>
+        </div>
+        <div class="banner-modal-footer">
+          <button id="btnBannerReset" class="ghost-btn" type="button" style="margin-right: auto;">恢復預設</button>
+          <button id="btnBannerCancel" class="ghost-btn" type="button">取消</button>
+          <button class="ghost-btn active" type="submit">套用</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/welcome.js?v=4"></script>
 </body>
 </html>
 
