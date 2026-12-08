@@ -99,6 +99,25 @@
           <button class="filter-tab" data-filter="checked" type="button">已報到 (<span id="tabCheckedCount">0</span>)</button>
           <button class="filter-tab" data-filter="introduced" type="button">校長已介紹 (<span id="tabIntroducedCount">0</span>)</button>
         </div>
+        <button id="btnResetFilters" class="btn-reset-filter" type="button" style="display: none;">✕ 清除篩選</button>
+      </div>
+
+      <!-- 一鍵快速篩選（職稱／姓氏） -->
+      <div class="quick-filter-block">
+        <div class="quick-filter-row">
+          <span class="quick-filter-label">職稱快篩</span>
+          <div class="chip-group" id="roleFilterGroup">
+            <button class="filter-chip active" data-role="" type="button">全部</button>
+            <button class="filter-chip" data-role="會長" type="button">會長 <span class="chip-count" data-role-count="會長">0</span></button>
+            <button class="filter-chip" data-role="校長" type="button">校長 <span class="chip-count" data-role-count="校長">0</span></button>
+            <button class="filter-chip" data-role="議員" type="button">議員 <span class="chip-count" data-role-count="議員">0</span></button>
+            <button class="filter-chip" data-role="里長" type="button">里長 <span class="chip-count" data-role-count="里長">0</span></button>
+          </div>
+        </div>
+        <div class="quick-filter-row" id="surnameFilterRow" style="display: none;">
+          <span class="quick-filter-label">姓氏快篩</span>
+          <div class="chip-group" id="surnameFilterGroup"></div>
+        </div>
       </div>
     </section>
 

@@ -1,6 +1,8 @@
 (() => {
   let guests = [];
   let currentFilter = 'all';
+  let selectedRole = '';
+  let selectedSurname = '';
   let searchQuery = '';
   let selectedFile = null;
 
@@ -19,6 +21,10 @@
 
   const searchInput = document.getElementById('searchInput');
   const filterTabs = document.getElementById('filterTabs');
+  const roleFilterGroup = document.getElementById('roleFilterGroup');
+  const surnameFilterRow = document.getElementById('surnameFilterRow');
+  const surnameFilterGroup = document.getElementById('surnameFilterGroup');
+  const btnResetFilters = document.getElementById('btnResetFilters');
   const guestTableBody = document.getElementById('guestTableBody');
   const emptyState = document.getElementById('emptyState');
   const emptyTitle = document.getElementById('emptyTitle');
@@ -84,6 +90,72 @@
     modalEl.classList.remove('open');
   }
 
+  const QUICK_ROLES = ['會長', '校長', '議員', '里長'];
+
+  function matchesRole(guest, role) {
+    if (!role) return true;
+    const text = `${guest.title || ''} ${guest.organization || ''}`;
+    return text.includes(role);
+  }
+
+  function getGuestSurname(guest) {
+    const trimmed = String(guest.name || '').trim();
+    return trimmed ? trimmed.charAt(0) : '';
+  }
+
+  function renderQuickFilters() {
+    const statusFiltered = guests.filter(g => {
+      if (currentFilter === 'unchecked' && g.checkedIn) return false;
+      if (currentFilter === 'checked' && !g.checkedIn) return false;
+      if (currentFilter === 'introduced' && !g.introduced) return false;
+      return true;
+    });
+
+    QUICK_ROLES.forEach(role => {
+      const count = statusFiltered.filter(g => matchesRole(g, role)).length;
+      const countEl = roleFilterGroup.querySelector(`[data-role-count="${role}"]`);
+      if (countEl) countEl.textContent = count;
+      const btn = roleFilterGroup.querySelector(`button[data-role="${role}"]`);
+      if (btn) btn.classList.toggle('is-empty', count === 0);
+    });
+
+    roleFilterGroup.querySelectorAll('button[data-role]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.role === selectedRole);
+    });
+
+    const surnameSource = statusFiltered.filter(g => matchesRole(g, selectedRole));
+    const surnameMap = new Map();
+    for (const g of surnameSource) {
+      const s = getGuestSurname(g);
+      if (!s) continue;
+      surnameMap.set(s, (surnameMap.get(s) || 0) + 1);
+    }
+
+    if (selectedSurname && !surnameMap.has(selectedSurname)) {
+      selectedSurname = '';
+    }
+
+    if (surnameMap.size === 0) {
+      surnameFilterRow.style.display = 'none';
+      surnameFilterGroup.innerHTML = '';
+    } else {
+      surnameFilterRow.style.display = 'flex';
+      const sortedSurnames = [...surnameMap.entries()].sort((a, b) => {
+        if (b[1] !== a[1]) return b[1] - a[1];
+        return a[0].localeCompare(b[0], 'zh-Hant');
+      });
+
+      const allBtn = `<button class="filter-chip surname-chip ${selectedSurname === '' ? 'active' : ''}" data-surname="" type="button">全部</button>`;
+      const surnameBtns = sortedSurnames.map(([s, cnt]) =>
+        `<button class="filter-chip surname-chip ${selectedSurname === s ? 'active' : ''}" data-surname="${escapeHtml(s)}" type="button">${escapeHtml(s)} <span class="chip-count">${cnt}</span></button>`
+      ).join('');
+      surnameFilterGroup.innerHTML = allBtn + surnameBtns;
+    }
+
+    const hasActiveFilter = Boolean(selectedRole || selectedSurname || searchQuery.trim() || currentFilter !== 'all');
+    btnResetFilters.style.display = hasActiveFilter ? 'inline-flex' : 'none';
+  }
+
   // 渲染畫面
   function render() {
     const total = guests.length;
@@ -101,11 +173,15 @@
     tabCheckedCount.textContent = checkedCount;
     tabIntroducedCount.textContent = introducedCount;
 
+    renderQuickFilters();
+
     const q = searchQuery.trim().toLowerCase();
     const filtered = guests.filter(g => {
       if (currentFilter === 'unchecked' && g.checkedIn) return false;
       if (currentFilter === 'checked' && !g.checkedIn) return false;
       if (currentFilter === 'introduced' && !g.introduced) return false;
+      if (selectedRole && !matchesRole(g, selectedRole)) return false;
+      if (selectedSurname && getGuestSurname(g) !== selectedSurname) return false;
       if (q) {
         const hay = `${g.name} ${g.organization} ${g.title}`.toLowerCase();
         if (!hay.includes(q)) return false;
@@ -217,6 +293,35 @@
     currentFilter = btn.dataset.filter;
     filterTabs.querySelectorAll('.filter-tab').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
+    render();
+  });
+
+  roleFilterGroup.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-role]');
+    if (!btn) return;
+    const role = btn.dataset.role;
+    selectedRole = (selectedRole === role && role !== '') ? '' : role;
+    selectedSurname = '';
+    render();
+  });
+
+  surnameFilterGroup.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-surname]');
+    if (!btn) return;
+    const surname = btn.dataset.surname;
+    selectedSurname = (selectedSurname === surname && surname !== '') ? '' : surname;
+    render();
+  });
+
+  btnResetFilters.addEventListener('click', () => {
+    currentFilter = 'all';
+    selectedRole = '';
+    selectedSurname = '';
+    searchQuery = '';
+    searchInput.value = '';
+    filterTabs.querySelectorAll('.filter-tab').forEach(b => {
+      b.classList.toggle('active', b.dataset.filter === 'all');
+    });
     render();
   });
 
