@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>來賓報到台｜來賓報到系統</title>
-  <link rel="stylesheet" href="./style.css?v=4" />
+  <link rel="stylesheet" href="./style.css?v=5" />
   <style>
     #qrContainer {
       display: inline-flex;
@@ -49,8 +49,9 @@
           <span class="sync-dot"></span>
           <span id="syncText">準備連線中...</span>
         </div>
-        <button id="btnShowQr" class="btn btn-ghost-light" type="button">📱 校長連線 QR Code</button>
-        <a id="btnOpenPrincipal" href="./principal.html" target="_blank" class="btn btn-white">🎤 開啟校長畫面</a>
+        <button id="btnShowQr" class="btn btn-ghost-light" type="button">📱 連線 QR Code</button>
+        <a id="btnOpenWelcome" href="./welcome.html" target="_blank" class="btn btn-ghost-light">📸 歡迎拍照畫面</a>
+        <a id="btnOpenPrincipal" href="./principal.html" target="_blank" class="btn btn-white">🎤 校長畫面</a>
       </div>
     </div>
   </header>
@@ -239,15 +240,19 @@
     </div>
   </div>
 
-  <!-- 校長連線 QR Code 彈窗 -->
+  <!-- 跨裝置連線 QR Code 彈窗 -->
   <div id="qrModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="qrModalTitle">
     <div class="modal">
       <div class="modal-header">
-        <h2 id="qrModalTitle">校長畫面即時連線</h2>
+        <h2 id="qrModalTitle">跨裝置即時連線 QR Code</h2>
         <button class="modal-close" data-close-modal="qrModal" type="button">&times;</button>
       </div>
       <div class="modal-body qr-box">
-        <p style="margin-top: 0; color: var(--text-muted); font-size: 0.92rem;">
+        <div class="filter-tabs" id="qrTargetTabs" style="justify-content: center; margin-bottom: 12px;">
+          <button class="filter-tab active" data-qr-target="principal" type="button">🎤 校長介紹畫面</button>
+          <button class="filter-tab" data-qr-target="welcome" type="button">📸 歡迎拍照大螢幕</button>
+        </div>
+        <p id="qrDescText" style="margin-top: 0; color: var(--text-muted); font-size: 0.92rem;">
           請讓校長用平板或手機掃描下方 QR Code，即可跨裝置即時同步（活動期間請保持本報到台分頁開啟）：
         </p>
         <div id="qrContainer"></div>
@@ -261,7 +266,7 @@
       </div>
       <div class="modal-footer">
         <button id="btnRegenRoom" class="btn btn-outline" type="button" style="margin-right: auto;">更換連線代碼</button>
-        <a id="modalOpenPrincipal" href="./principal.html" target="_blank" class="btn btn-outline">在本機開啟</a>
+        <a id="modalOpenTarget" href="./principal.html" target="_blank" class="btn btn-outline">在本機開啟</a>
         <button class="btn btn-primary" data-close-modal="qrModal" type="button">關閉</button>
       </div>
     </div>
@@ -273,6 +278,6 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="./checkin.js?v=4"></script>
+  <script src="./checkin.js?v=5"></script>
 </body>
 </html>

@@ -106,6 +106,10 @@ app.get('/principal', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'principal.html'));
 });
 
+app.get('/welcome', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'welcome.html'));
+});
+
 // 伺服器連線資訊與 QR Code
 app.get('/api/info', async (req, res) => {
   const lanList = getLanAddresses();

@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>貴賓歡迎與拍照大螢幕｜來賓報到系統</title>
+  <style>
+    :root {
+      --gold: #f5c969;
+      --gold-soft: rgba(245, 201, 105, 0.25);
+      --gold-border: rgba(245, 201, 105, 0.45);
+      --text-main: #ffffff;
+      --text-sub: #e2e8f0;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--text-main);
+      background:
+        radial-gradient(circle at 20% 20%, rgba(245, 201, 105, 0.16), transparent 45%),
+        radial-gradient(circle at 80% 80%, rgba(56, 189, 248, 0.14), transparent 50%),
+        linear-gradient(135deg, #0b1b36 0%, #152c54 48%, #1e3a5f 100%);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 典禮邊框裝飾 */
+    .stage-frame {
+      position: fixed;
+      inset: 18px;
+      border: 2px solid var(--gold-border);
+      border-radius: 26px;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .stage-frame::before {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      border: 1px solid rgba(245, 201, 105, 0.2);
+      border-radius: 20px;
+    }
+
+    /* 主舞台 */
+    .welcome-stage {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 64px 56px 118px;
+      text-align: center;
+    }
+
+    /* 頂部狀態與工具（低調不搶鏡） */
+    .top-overlay {
+      position: fixed;
+      top: 28px;
+      left: 36px;
+      right: 36px;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      opacity: 0.55;
+      transition: opacity 0.2s ease;
+    }
+
+    .top-overlay:hover, .top-overlay:focus-within {
+      opacity: 1;
+    }
+
+    .sync-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      backdrop-filter: blur(8px);
+    }
+
+    .sync-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #4ade80;
+      box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.28);
+    }
+
+    .sync-pill.offline .sync-dot {
+      background: #f87171;
+      box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.35);
+    }
+
+    .top-btns {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .ghost-btn {
+      background: rgba(15, 23, 42, 0.55);
+      color: #f8fafc;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: 10px;
+      padding: 7px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      font-family: inherit;
+      cursor: pointer;
+      backdrop-filter: blur(8px);
+      transition: all 0.16s ease;
+    }
+
+    .ghost-btn:hover {
+      background: rgba(30, 58, 95, 0.85);
+      border-color: var(--gold);
+      color: #ffffff;
+    }
+
+    .ghost-btn.active {
+      background: rgba(245, 201, 105, 0.22);
+      border-color: var(--gold);
+      color: var(--gold);
+    }
+
+    /* 迎賓標題 */
+    .welcome-kicker {
+      display: inline-flex;
+      align-items: center;
+      gap: 16px;
+      font-size: clamp(1.3rem, 2.4vw, 2.2rem);
+      font-weight: 700;
+      letter-spacing: 0.35em;
+      text-indent: 0.35em;
+      color: var(--gold);
+      margin-bottom: clamp(18px, 3vh, 36px);
+      cursor: pointer;
+    }
+
+    .welcome-kicker::before,
+    .welcome-kicker::after {
+      content: "";
+      width: clamp(32px, 5vw, 72px);
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--gold), transparent);
+    }
+
+    /* 貴賓超大顯示區 */
+    .guest-showcase {
+      width: 100%;
+      max-width: 1360px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: clamp(14px, 2.4vh, 28px);
+      animation: fadeSlideIn 0.35s ease-out;
+    }
+
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateY(14px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .guest-org {
+      font-size: clamp(2.1rem, 4.4vw, 4.4rem);
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: 0.06em;
+      line-height: 1.25;
+      text-shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .guest-title-badge {
+      display: inline-block;
+      padding: clamp(8px, 1.2vh, 14px) clamp(24px, 3vw, 44px);
+      border-radius: 999px;
+      background: linear-gradient(135deg, rgba(245, 201, 105, 0.24), rgba(245, 201, 105, 0.1));
+      border: 2px solid var(--gold-border);
+      color: var(--gold);
+      font-size: clamp(1.7rem, 3.2vw, 3.2rem);
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    }
+
+    .guest-name {
+      font-size: clamp(4.2rem, 11vw, 9.8rem);
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.14em;
+      text-indent: 0.14em;
+      line-height: 1.15;
+      text-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+      margin-top: clamp(4px, 1vh, 12px);
+    }
+
+    .guest-honorific {
+      font-size: clamp(1.3rem, 2.2vw, 2rem);
+      color: rgba(226, 232, 240, 0.85);
+      letter-spacing: 0.28em;
+      text-indent: 0.28em;
+      margin-top: clamp(6px, 1.2vh, 16px);
+    }
+
+    /* 等待報到空狀態 */
+    .waiting-empty {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 18px;
+      color: var(--text-sub);
+    }
+
+    .waiting-empty-title {
+      font-size: clamp(2.4rem, 5vw, 4.4rem);
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.15em;
+    }
+
+    .waiting-empty-sub {
+      font-size: clamp(1.1rem, 2vw, 1.6rem);
+      opacity: 0.82;
+    }
+
+    /* 底部切換控制列 */
+    .bottom-controls {
+      position: fixed;
+      bottom: 32px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      backdrop-filter: blur(12px);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+    }
+
+    body.controls-hidden .bottom-controls {
+      opacity: 0.12;
+    }
+
+    body.controls-hidden .bottom-controls:hover {
+      opacity: 1;
+    }
+
+    .nav-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 24px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      font-size: 1.08rem;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .nav-btn:hover:not(:disabled) {
+      background: var(--gold);
+      border-color: var(--gold);
+      color: #0f172a;
+    }
+
+    .nav-btn:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+
+    .nav-btn:disabled {
+      opacity: 0.32;
+      cursor: not-allowed;
+    }
+
+    .counter-pill {
+      padding: 0 12px;
+      font-size: 1rem;
+      font-weight: 700;
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+
+    .latest-btn {
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: 1.5px solid var(--gold);
+      background: rgba(245, 201, 105, 0.2);
+      color: var(--gold);
+      font-size: 0.92rem;
+      font-weight: 800;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .latest-btn:hover {
+      background: var(--gold);
+      color: #0f172a;
+    }
+
+    /* 手動連線彈窗 */
+    .connect-bar {
+      position: fixed;
+      top: 76px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 25;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1.5px solid var(--gold-border);
+      border-radius: 14px;
+      padding: 12px 18px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+    }
+
+    .connect-bar input {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
+      font-size: 0.95rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      width: 190px;
+    }
+
+    .connect-bar input::placeholder {
+      color: rgba(255, 255, 255, 0.55);
+    }
+
+    @media (max-width: 720px) {
+      .stage-frame { inset: 10px; border-radius: 16px; }
+      .welcome-stage { padding: 70px 20px 120px; }
+      .top-overlay { top: 18px; left: 18px; right: 18px; }
+      .bottom-controls {
+        bottom: 18px;
+        width: calc(100% - 28px);
+        justify-content: space-between;
+        gap: 8px;
+        padding: 8px 10px;
+      }
+      .nav-btn { padding: 10px 14px; font-size: 0.95rem; }
+      .counter-pill { font-size: 0.88rem; padding: 0 4px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-frame" aria-hidden="true"></div>
+
+  <!-- 頂部控制列（滑鼠移開自動淡化，不影響拍照） -->
+  <header class="top-overlay">
+    <div id="syncPill" class="sync-pill">
+      <span class="sync-dot"></span>
+      <span id="syncText">連線中...</span>
+    </div>
+    <div class="top-btns">
+      <button id="btnAutoFollow" class="ghost-btn active" type="button" title="有新來賓報到時自動切換至最新一位">⚡ 自動顯示最新：開</button>
+      <button id="btnEditBanner" class="ghost-btn" type="button">✏️ 自訂歡迎詞</button>
+      <button id="btnHideControls" class="ghost-btn" type="button">📸 拍照淡化按鈕</button>
+      <button id="btnFullscreen" class="ghost-btn" type="button">⛶ 全螢幕</button>
+    </div>
+  </header>
+
+  <!-- 未帶連線代碼時的連線列 -->
+  <form id="connectBar" class="connect-bar">
+    <span style="font-size: 0.9rem; color: #f5c969; font-weight: 700;">跨裝置連線代碼：</span>
+    <input id="manualRoomInput" type="text" placeholder="例如：gcs-ab12cd34" autocomplete="off" />
+    <button class="ghost-btn active" type="submit">連線報到台</button>
+  </form>
+
+  <!-- 主顯示舞台 -->
+  <main class="welcome-stage">
+    <div id="welcomeKicker" class="welcome-kicker" title="點擊可修改歡迎詞">誠摯歡迎</div>
+    <div id="showcaseArea" style="width: 100%; display: flex; justify-content: center;"></div>
+  </main>
+
+  <!-- 底部上一位／下一位控制列 -->
+  <nav class="bottom-controls" aria-label="切換已報到來賓">
+    <button id="btnPrev" class="nav-btn" type="button" disabled>◀ 上一位</button>
+    <span id="counterPill" class="counter-pill">尚無已報到來賓</span>
+    <button id="btnNext" class="nav-btn" type="button" disabled>下一位 ▶</button>
+    <button id="btnJumpLatest" class="latest-btn" type="button" style="display: none;">跳至最新報到 ⏭</button>
+  </nav>
+
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="./welcome.js?v=1"></script>
+</body>
+</html>

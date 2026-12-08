@@ -20,7 +20,11 @@
   const syncPill = document.getElementById('syncPill');
   const syncText = document.getElementById('syncText');
   const btnOpenPrincipal = document.getElementById('btnOpenPrincipal');
-  const modalOpenPrincipal = document.getElementById('modalOpenPrincipal');
+  const btnOpenWelcome = document.getElementById('btnOpenWelcome');
+  const modalOpenTarget = document.getElementById('modalOpenTarget');
+  const qrTargetTabs = document.getElementById('qrTargetTabs');
+  const qrDescText = document.getElementById('qrDescText');
+  let currentQrTarget = 'principal'; // 'principal' | 'welcome'
 
   const statTotal = document.getElementById('statTotal');
   const statCheckedIn = document.getElementById('statCheckedIn');
@@ -115,10 +119,18 @@
     return url.toString();
   }
 
+  function getWelcomeUrl() {
+    const url = new URL('./welcome.html', window.location.href);
+    url.searchParams.set('room', roomId);
+    return url.toString();
+  }
+
   function updatePrincipalLinks() {
-    const url = getPrincipalUrl();
-    btnOpenPrincipal.href = url;
-    modalOpenPrincipal.href = url;
+    btnOpenPrincipal.href = getPrincipalUrl();
+    if (btnOpenWelcome) btnOpenWelcome.href = getWelcomeUrl();
+    if (modalOpenTarget) {
+      modalOpenTarget.href = currentQrTarget === 'welcome' ? getWelcomeUrl() : getPrincipalUrl();
+    }
   }
 
   function escapeHtml(str) {
@@ -199,7 +211,7 @@
     }
     syncPill.classList.remove('offline');
     syncText.textContent = count > 0
-      ? `即時同步中・已連線 ${count} 台校長裝置`
+      ? `即時同步中・已連線 ${count} 台裝置`
       : '即時同步待命中（可掃 QR Code 連線）';
   }
 
@@ -541,9 +553,21 @@
 
   // 顯示 QR Code
   function renderQrModal() {
-    const url = getPrincipalUrl();
+    const isWelcome = currentQrTarget === 'welcome';
+    const url = isWelcome ? getWelcomeUrl() : getPrincipalUrl();
     principalUrlInput.value = url;
     roomCodeDisplay.textContent = roomId;
+    if (modalOpenTarget) modalOpenTarget.href = url;
+    if (qrDescText) {
+      qrDescText.textContent = isWelcome
+        ? '請用大螢幕電腦或拍照平板掃描下方 QR Code，即可開啟全螢幕迎賓拍照畫面（活動期間請保持本報到台分頁開啟）：'
+        : '請讓校長用平板或手機掃描下方 QR Code，即可跨裝置即時同步（活動期間請保持本報到台分頁開啟）：';
+    }
+    if (qrTargetTabs) {
+      qrTargetTabs.querySelectorAll('button[data-qr-target]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.qrTarget === currentQrTarget);
+      });
+    }
     qrContainer.innerHTML = '';
     if (typeof QRCode !== 'undefined') {
       new QRCode(qrContainer, {
@@ -874,6 +898,15 @@
     renderQrModal();
     openModal(qrModal);
   });
+
+  if (qrTargetTabs) {
+    qrTargetTabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-qr-target]');
+      if (!btn) return;
+      currentQrTarget = btn.dataset.qrTarget;
+      renderQrModal();
+    });
+  }
 
   document.getElementById('btnRegenRoom').addEventListener('click', () => {
     if (!confirm('更換連線代碼後，已連線的校長平板需要重新掃描新的 QR Code，確定要更換嗎？')) return;
