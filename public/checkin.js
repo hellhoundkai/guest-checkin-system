@@ -40,6 +40,9 @@
   const inputTitle = document.getElementById('inputTitle');
   const immediateCheckinWrap = document.getElementById('immediateCheckinWrap');
   const inputImmediateCheckin = document.getElementById('inputImmediateCheckin');
+  const editCheckinWrap = document.getElementById('editCheckinWrap');
+  const inputEditCheckin = document.getElementById('inputEditCheckin');
+  const editCheckinHint = document.getElementById('editCheckinHint');
 
   const uploadModal = document.getElementById('uploadModal');
   const uploadForm = document.getElementById('uploadForm');
@@ -211,18 +214,21 @@
         introBadge = `<span class="badge badge-done">✓ 已介紹 (${formatTime(g.introducedAt)})</span>`;
       }
 
+      const isLocked = Boolean(g.checkedIn && g.introduced);
+
       return `
         <tr class="${g.checkedIn ? 'is-checked-in' : ''}" data-id="${escapeHtml(g.id)}">
           <td>
-            <label class="checkin-label">
+            <label class="checkin-label ${isLocked ? 'is-locked' : ''}" title="${isLocked ? '校長已介紹完畢，為避免誤觸已鎖定；如需取消報到請點選右側「編輯」' : ''}">
               <input
                 type="checkbox"
                 class="checkin-checkbox"
                 data-action="toggle-checkin"
                 data-id="${escapeHtml(g.id)}"
                 ${g.checkedIn ? 'checked' : ''}
+                ${isLocked ? 'disabled' : ''}
               />
-              <span>${g.checkedIn ? '已報到' : '報到'}</span>
+              <span>${isLocked ? '🔒 已報到' : (g.checkedIn ? '已報到' : '報到')}</span>
             </label>
           </td>
           <td class="guest-name-cell">${escapeHtml(g.name)}</td>
@@ -331,6 +337,13 @@
     if (!checkbox) return;
     const id = checkbox.dataset.id;
     const checkedIn = checkbox.checked;
+    const current = guests.find(g => g.id === id);
+
+    if (!checkedIn && current && current.introduced) {
+      checkbox.checked = true;
+      showToast('校長已介紹完畢，不可直接取消報到；如需取消請點選右側「編輯」', 'error');
+      return;
+    }
 
     try {
       const res = await fetch(`/api/guests/${encodeURIComponent(id)}`, {
@@ -361,6 +374,15 @@
       inputOrg.value = guest.organization;
       inputTitle.value = guest.title;
       immediateCheckinWrap.style.display = 'none';
+      if (guest.checkedIn) {
+        editCheckinWrap.style.display = 'flex';
+        inputEditCheckin.checked = true;
+        editCheckinHint.textContent = guest.introduced
+          ? '⚠ 校長已介紹完畢；若取消勾選並儲存，將清除報到與介紹紀錄'
+          : '已報到（取消勾選並儲存即可取消報到）';
+      } else {
+        editCheckinWrap.style.display = 'none';
+      }
       openModal(guestModal);
       inputName.focus();
       return;
@@ -387,6 +409,7 @@
     guestModalTitle.textContent = '新增來賓';
     guestForm.reset();
     immediateCheckinWrap.style.display = 'flex';
+    editCheckinWrap.style.display = 'none';
     openModal(guestModal);
     inputName.focus();
   });
@@ -407,13 +430,24 @@
 
     try {
       if (id) {
+        const guest = guests.find(g => g.id === id);
+        const wantsUncheckin = guest && guest.checkedIn && !inputEditCheckin.checked;
+        if (wantsUncheckin && guest.introduced) {
+          if (!confirm(`「${guest.name}」已經由校長介紹完畢，確定要取消報到並清除介紹紀錄嗎？`)) {
+            return;
+          }
+        }
+        if (wantsUncheckin) {
+          payload.checkedIn = false;
+          payload.forceUncheckin = true;
+        }
         const res = await fetch(`/api/guests/${encodeURIComponent(id)}`, {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
         if (!res.ok) throw new Error('更新失敗');
-        showToast(`已更新 ${payload.name} 的資料`, 'success');
+        showToast(wantsUncheckin ? `已更新資料並取消 ${payload.name} 的報到` : `已更新 ${payload.name} 的資料`, 'success');
       } else {
         payload.checkedIn = inputImmediateCheckin.checked;
         const res = await fetch('/api/guests', {

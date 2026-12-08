@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>來賓報到台｜來賓報到系統</title>
-  <link rel="stylesheet" href="/style.css?v=2" />
+  <link rel="stylesheet" href="/style.css?v=3" />
 </head>
 <body>
   <header class="topbar">
@@ -147,6 +147,10 @@
             <input id="inputImmediateCheckin" type="checkbox" />
             <span>新增同時直接標記為「已報到」（現場臨時貴賓適用）</span>
           </label>
+          <label id="editCheckinWrap" class="checkbox-row warn-row" style="display: none;">
+            <input id="inputEditCheckin" type="checkbox" />
+            <span id="editCheckinHint">已報到（取消勾選即可取消報到）</span>
+          </label>
         </div>
         <div class="modal-footer">
           <button class="btn btn-outline" data-close-modal="guestModal" type="button">取消</button>
@@ -228,6 +232,6 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <script src="/checkin.js?v=2"></script>
+  <script src="/checkin.js?v=3"></script>
 </body>
 </html>

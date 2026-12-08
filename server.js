@@ -238,6 +238,9 @@ app.patch('/api/guests/:id', (req, res) => {
 
   if (typeof req.body.checkedIn === 'boolean') {
     const wasCheckedIn = guest.checkedIn;
+    if (!req.body.checkedIn && guest.introduced && !req.body.forceUncheckin) {
+      return res.status(400).json({ error: '校長已介紹完畢，如需取消報到請透過「編輯」操作' });
+    }
     guest.checkedIn = req.body.checkedIn;
     if (guest.checkedIn && !wasCheckedIn) {
       guest.checkedInAt = now;
