@@ -193,7 +193,7 @@
           </div>
         `;
       }
-      counterPill.textContent = '尚無已報到來賓';
+      counterPill.textContent = '0 / 0';
       btnPrev.disabled = true;
       btnNext.disabled = true;
       btnNext.classList.remove('has-waiting');
@@ -224,7 +224,7 @@
     }
 
     const remainingAfter = total - 1 - idx;
-    counterPill.textContent = `第 ${idx + 1} 位 ／ 共 ${total} 位已報到`;
+    counterPill.textContent = `${idx + 1} / ${total}`;
     btnPrev.disabled = idx <= 0;
     btnNext.disabled = remainingAfter <= 0;
 
@@ -367,9 +367,10 @@
 
   document.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-    if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+      e.preventDefault();
       goPrev();
-    } else if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
       e.preventDefault();
       goNext();
     }
@@ -419,7 +420,7 @@
   btnHideControls.addEventListener('click', () => {
     const hidden = document.body.classList.toggle('controls-hidden');
     btnHideControls.classList.toggle('active', hidden);
-    btnHideControls.textContent = hidden ? '📸 按鈕已淡化' : '📸 淡化右下按鈕';
+    btnHideControls.textContent = hidden ? '📸 按鈕已淡化' : '📸 淡化右側按鈕';
   });
 
   // 全螢幕
