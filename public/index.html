@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>來賓報到台｜來賓報到系統</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">📋</div>
+        <div>
+          <h1>來賓報到管理系統</h1>
+          <div class="brand-sub">報到台操作畫面・勾選後即時同步至校長畫面</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div id="syncPill" class="sync-pill">
+          <span class="sync-dot"></span>
+          <span id="syncText">即時同步中</span>
+        </div>
+        <button id="btnShowQr" class="btn btn-ghost-light" type="button">📱 校長連線 QR Code</button>
+        <a href="/principal" target="_blank" class="btn btn-white">🎤 開啟校長畫面</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 統計數字 -->
+    <section class="stats-grid" aria-label="報到統計">
+      <div class="stat-card accent-blue">
+        <span class="stat-label">總來賓人數</span>
+        <span id="statTotal" class="stat-value">0</span>
+      </div>
+      <div class="stat-card accent-green">
+        <span class="stat-label">已報到人數</span>
+        <span id="statCheckedIn" class="stat-value">0</span>
+      </div>
+      <div class="stat-card accent-slate">
+        <span class="stat-label">尚未報到</span>
+        <span id="statPending" class="stat-value">0</span>
+      </div>
+      <div class="stat-card accent-amber">
+        <span class="stat-label">校長已介紹完畢</span>
+        <span id="statIntroduced" class="stat-value">0</span>
+      </div>
+    </section>
+
+    <!-- 工具列 -->
+    <section class="toolbar-card">
+      <div class="toolbar-row">
+        <div class="search-box">
+          <span class="search-icon">🔍</span>
+          <input id="searchInput" type="search" placeholder="搜尋姓名、單位或職稱..." autocomplete="off" />
+        </div>
+        <div class="action-group">
+          <button id="btnAddGuest" class="btn btn-primary" type="button">＋ 新增來賓</button>
+          <button id="btnUploadExcel" class="btn btn-success" type="button">📤 上傳 Excel 名單</button>
+          <a href="/api/template" class="btn btn-outline">📥 下載 Excel 範本</a>
+          <a href="/api/export" class="btn btn-outline">📊 匯出報到紀錄</a>
+          <button id="btnClearAll" class="btn btn-danger-outline" type="button">🗑 清空名單</button>
+        </div>
+      </div>
+
+      <div class="toolbar-row">
+        <div class="filter-tabs" id="filterTabs">
+          <button class="filter-tab active" data-filter="all" type="button">全部 (<span id="tabAllCount">0</span>)</button>
+          <button class="filter-tab" data-filter="unchecked" type="button">未報到 (<span id="tabUncheckedCount">0</span>)</button>
+          <button class="filter-tab" data-filter="checked" type="button">已報到 (<span id="tabCheckedCount">0</span>)</button>
+          <button class="filter-tab" data-filter="introduced" type="button">校長已介紹 (<span id="tabIntroducedCount">0</span>)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 來賓清單表格 -->
+    <section class="table-card">
+      <div class="table-wrap">
+        <table class="guest-table">
+          <thead>
+            <tr>
+              <th style="width: 120px;">報到勾選</th>
+              <th>姓名</th>
+              <th>單位</th>
+              <th>職稱</th>
+              <th style="width: 110px;">報到時間</th>
+              <th style="width: 130px;">校長介紹狀態</th>
+              <th style="width: 130px;">操作</th>
+            </tr>
+          </thead>
+          <tbody id="guestTableBody">
+            <!-- JS 動態渲染 -->
+          </tbody>
+        </table>
+      </div>
+      <div id="emptyState" class="empty-state" style="display: none;">
+        <div class="empty-state-icon">👥</div>
+        <h3 id="emptyTitle">目前尚無來賓名單</h3>
+        <p id="emptyDesc">請點選上方「上傳 Excel 名單」或「新增來賓」開始建立名單。</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- 新增 / 編輯來賓彈窗 -->
+  <div id="guestModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="guestModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="guestModalTitle">新增來賓</h2>
+        <button class="modal-close" data-close-modal="guestModal" type="button">&times;</button>
+      </div>
+      <form id="guestForm">
+        <div class="modal-body">
+          <input type="hidden" id="editGuestId" />
+          <div class="form-group">
+            <label for="inputName">姓名 <span style="color: var(--danger);">*</span></label>
+            <input id="inputName" class="form-control" type="text" required placeholder="例如：王大明" />
+          </div>
+          <div class="form-group">
+            <label for="inputOrg">單位</label>
+            <input id="inputOrg" class="form-control" type="text" placeholder="例如：台北市教育局" />
+          </div>
+          <div class="form-group">
+            <label for="inputTitle">職稱</label>
+            <input id="inputTitle" class="form-control" type="text" placeholder="例如：局長" />
+          </div>
+          <label id="immediateCheckinWrap" class="checkbox-row">
+            <input id="inputImmediateCheckin" type="checkbox" />
+            <span>新增同時直接標記為「已報到」（現場臨時貴賓適用）</span>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button class="btn btn-outline" data-close-modal="guestModal" type="button">取消</button>
+          <button id="guestSubmitBtn" class="btn btn-primary" type="submit">儲存來賓</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 上傳 Excel 彈窗 -->
+  <div id="uploadModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="uploadModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="uploadModalTitle">上傳來賓名單（Excel）</h2>
+        <button class="modal-close" data-close-modal="uploadModal" type="button">&times;</button>
+      </div>
+      <form id="uploadForm">
+        <div class="modal-body">
+          <div id="dropzone" class="dropzone">
+            <div class="dropzone-icon">📊</div>
+            <div>點擊選擇或將 Excel 檔案拖曳至此</div>
+            <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">
+              支援 .xlsx / .xls / .csv（欄位：姓名、單位、職稱）
+            </div>
+            <div id="selectedFileName" class="dropzone-file"></div>
+            <input id="excelFileInput" type="file" accept=".xlsx,.xls,.csv" style="display: none;" />
+          </div>
+
+          <div class="radio-group">
+            <label class="radio-option">
+              <input type="radio" name="uploadMode" value="append" checked />
+              <div>
+                <strong>附加到現有名單</strong>
+                <div style="font-size: 0.85rem; color: var(--text-muted);">保留目前名單與已報到紀錄，將新名單加在後面</div>
+              </div>
+            </label>
+            <label class="radio-option">
+              <input type="radio" name="uploadMode" value="replace" />
+              <div>
+                <strong>覆蓋現有名單</strong>
+                <div style="font-size: 0.85rem; color: var(--text-muted);">清空原本資料，改用這份 Excel 作為新名單</div>
+              </div>
+            </label>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <a href="/api/template" class="btn btn-outline" style="margin-right: auto;">下載範本</a>
+          <button class="btn btn-outline" data-close-modal="uploadModal" type="button">取消</button>
+          <button id="uploadSubmitBtn" class="btn btn-success" type="submit">開始匯入</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 校長連線 QR Code 彈窗 -->
+  <div id="qrModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="qrModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 id="qrModalTitle">校長畫面連線方式</h2>
+        <button class="modal-close" data-close-modal="qrModal" type="button">&times;</button>
+      </div>
+      <div class="modal-body qr-box">
+        <p style="margin-top: 0; color: var(--text-muted); font-size: 0.92rem;">
+          請讓校長的平板或手機連上<strong>同一個 Wi-Fi</strong>，掃描下方 QR Code 即可開啟校長介紹畫面：
+        </p>
+        <img id="qrImage" src="" alt="校長畫面 QR Code" />
+        <div class="url-copy-box">
+          <input id="principalUrlInput" type="text" readonly />
+          <button id="btnCopyUrl" class="btn btn-primary btn-sm" type="button">複製網址</button>
+        </div>
+        <div id="otherLanList" style="margin-top: 12px; font-size: 0.82rem; color: var(--text-muted); text-align: left;"></div>
+      </div>
+      <div class="modal-footer">
+        <a href="/principal" target="_blank" class="btn btn-outline">在本機開啟校長畫面</a>
+        <button class="btn btn-primary" data-close-modal="qrModal" type="button">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/checkin.js"></script>
+</body>
+</html>

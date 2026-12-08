@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>校長貴賓介紹畫面｜來賓報到系統</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body class="principal-page font-large">
+  <header class="topbar principal-topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-icon">🎤</div>
+        <div>
+          <h1>校長貴賓介紹畫面</h1>
+          <div class="brand-sub">即時顯示已報到來賓・介紹後點選「介紹完畢」</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div id="syncPill" class="sync-pill">
+          <span class="sync-dot"></span>
+          <span id="syncText">即時同步中</span>
+        </div>
+        <div class="font-switcher" aria-label="字體大小">
+          <button type="button" data-font="font-normal">標準</button>
+          <button type="button" data-font="font-large" class="active">大字</button>
+          <button type="button" data-font="font-xlarge">特大</button>
+        </div>
+        <button id="btnSoundToggle" class="btn btn-ghost-light btn-sm" type="button" title="新來賓報到提示音">
+          🔇 提示音：關
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 切換統計卡片 -->
+    <section class="principal-stats">
+      <div id="cardWaiting" class="p-stat-card waiting-card active-waiting" role="button" tabindex="0">
+        <div>
+          <div class="p-stat-title">⏳ 待介紹貴賓（已報到）</div>
+          <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 2px;">點擊檢視尚未介紹的貴賓</div>
+        </div>
+        <div id="waitingCount" class="p-stat-num">0</div>
+      </div>
+
+      <div id="cardDone" class="p-stat-card done-card" role="button" tabindex="0">
+        <div>
+          <div class="p-stat-title">✅ 已介紹完畢</div>
+          <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 2px;">點擊檢視或復原已介紹貴賓</div>
+        </div>
+        <div id="doneCount" class="p-stat-num">0</div>
+      </div>
+    </section>
+
+    <!-- 清單標題與排序控制 -->
+    <div class="section-header">
+      <h2 id="listTitle" class="section-title">⏳ 待介紹貴賓</h2>
+      <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <button id="btnSortToggle" class="btn btn-outline btn-sm" type="button">排序：依報到順序（先到在前）</button>
+      </div>
+    </div>
+
+    <!-- 貴賓卡片清單 -->
+    <section id="guestCardList" class="guest-card-list"></section>
+
+    <!-- 空狀態 -->
+    <section id="emptyState" class="table-card empty-state" style="display: none;">
+      <div id="emptyIcon" class="empty-state-icon">🎉</div>
+      <h3 id="emptyTitle">目前沒有待介紹的貴賓</h3>
+      <p id="emptyDesc">報到台勾選來賓報到後，名單會立即自動出現在這裡。</p>
+    </section>
+  </main>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <script src="/principal.js"></script>
+</body>
+</html>
