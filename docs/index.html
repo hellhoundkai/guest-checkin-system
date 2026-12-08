@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>來賓報到台｜來賓報到系統</title>
-  <link rel="stylesheet" href="./style.css?v=3" />
+  <link rel="stylesheet" href="./style.css?v=4" />
   <style>
     #qrContainer {
       display: inline-flex;
@@ -76,7 +76,7 @@
       </div>
     </section>
 
-    <!-- 工具列 -->
+    <!-- 頂部搜尋與操作列 -->
     <section class="toolbar-card">
       <div class="toolbar-row">
         <div class="search-box">
@@ -91,21 +91,26 @@
           <button id="btnClearAll" class="btn btn-danger-outline" type="button">🗑 清空名單</button>
         </div>
       </div>
+    </section>
 
-      <div class="toolbar-row">
-        <div class="filter-tabs" id="filterTabs">
-          <button class="filter-tab active" data-filter="all" type="button">全部 (<span id="tabAllCount">0</span>)</button>
-          <button class="filter-tab" data-filter="unchecked" type="button">未報到 (<span id="tabUncheckedCount">0</span>)</button>
-          <button class="filter-tab" data-filter="checked" type="button">已報到 (<span id="tabCheckedCount">0</span>)</button>
-          <button class="filter-tab" data-filter="introduced" type="button">校長已介紹 (<span id="tabIntroducedCount">0</span>)</button>
+    <!-- 左右雙欄：左側快篩面板、右側來賓名單 -->
+    <div class="workspace-split">
+      <aside class="filter-sidebar" aria-label="快速篩選面板">
+        <div class="sidebar-section">
+          <div class="sidebar-heading">
+            <span>報到狀態</span>
+            <button id="btnResetFilters" class="btn-reset-filter" type="button" style="display: none;">✕ 清除篩選</button>
+          </div>
+          <div class="filter-tabs" id="filterTabs">
+            <button class="filter-tab active" data-filter="all" type="button">全部 (<span id="tabAllCount">0</span>)</button>
+            <button class="filter-tab" data-filter="unchecked" type="button">未報到 (<span id="tabUncheckedCount">0</span>)</button>
+            <button class="filter-tab" data-filter="checked" type="button">已報到 (<span id="tabCheckedCount">0</span>)</button>
+            <button class="filter-tab" data-filter="introduced" type="button">已介紹 (<span id="tabIntroducedCount">0</span>)</button>
+          </div>
         </div>
-        <button id="btnResetFilters" class="btn-reset-filter" type="button" style="display: none;">✕ 清除篩選</button>
-      </div>
 
-      <!-- 一鍵快速篩選（職稱／姓氏） -->
-      <div class="quick-filter-block">
-        <div class="quick-filter-row">
-          <span class="quick-filter-label">職稱快篩</span>
+        <div class="sidebar-section">
+          <div class="sidebar-heading"><span>職稱快篩</span></div>
           <div class="chip-group" id="roleFilterGroup">
             <button class="filter-chip active" data-role="" type="button">全部</button>
             <button class="filter-chip" data-role="會長" type="button">會長 <span class="chip-count" data-role-count="會長">0</span></button>
@@ -114,39 +119,40 @@
             <button class="filter-chip" data-role="里長" type="button">里長 <span class="chip-count" data-role-count="里長">0</span></button>
           </div>
         </div>
-        <div class="quick-filter-row" id="surnameFilterRow" style="display: none;">
-          <span class="quick-filter-label">姓氏快篩</span>
+
+        <div class="sidebar-section" id="surnameFilterRow" style="display: none;">
+          <div class="sidebar-heading"><span>姓氏快篩</span></div>
           <div class="chip-group" id="surnameFilterGroup"></div>
         </div>
-      </div>
-    </section>
+      </aside>
 
-    <!-- 來賓清單表格 -->
-    <section class="table-card">
-      <div class="table-wrap">
-        <table class="guest-table">
-          <thead>
-            <tr>
-              <th style="width: 120px;">報到勾選</th>
-              <th>姓名</th>
-              <th>單位</th>
-              <th>職稱</th>
-              <th style="width: 110px;">報到時間</th>
-              <th style="width: 140px;">校長介紹狀態</th>
-              <th style="width: 130px;">操作</th>
-            </tr>
-          </thead>
-          <tbody id="guestTableBody">
-            <!-- JS 動態渲染 -->
-          </tbody>
-        </table>
-      </div>
-      <div id="emptyState" class="empty-state" style="display: none;">
-        <div class="empty-state-icon">👥</div>
-        <h3 id="emptyTitle">目前尚無來賓名單</h3>
-        <p id="emptyDesc">請點選上方「上傳 Excel 名單」或「新增來賓」開始建立名單。</p>
-      </div>
-    </section>
+      <!-- 右側來賓清單表格 -->
+      <section class="table-card list-panel">
+        <div class="table-wrap">
+          <table class="guest-table">
+            <thead>
+              <tr>
+                <th style="width: 120px;">報到勾選</th>
+                <th>姓名</th>
+                <th>單位</th>
+                <th>職稱</th>
+                <th style="width: 100px;">報到時間</th>
+                <th style="width: 135px;">校長介紹狀態</th>
+                <th style="width: 124px;">操作</th>
+              </tr>
+            </thead>
+            <tbody id="guestTableBody">
+              <!-- JS 動態渲染 -->
+            </tbody>
+          </table>
+        </div>
+        <div id="emptyState" class="empty-state" style="display: none;">
+          <div class="empty-state-icon">👥</div>
+          <h3 id="emptyTitle">目前尚無來賓名單</h3>
+          <p id="emptyDesc">請點選上方「上傳 Excel 名單」或「新增來賓」開始建立名單。</p>
+        </div>
+      </section>
+    </div>
   </main>
 
   <!-- 新增 / 編輯來賓彈窗 -->
@@ -267,6 +273,6 @@
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="./checkin.js?v=3"></script>
+  <script src="./checkin.js?v=4"></script>
 </body>
 </html>
