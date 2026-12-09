@@ -13,6 +13,10 @@
   const params = new URLSearchParams(window.location.search);
   let targetRoomId = (params.get('room') || '').trim();
 
+  const Cloud = window.CloudStore || null;
+  const isCloudEnabled = Boolean(Cloud && Cloud.isConfigured() && Cloud.init());
+  let cloudUnsubscribe = null;
+
   let allGuests = loadLocalGuests();
   let checkedInList = [];
   let currentGuestId = null;
@@ -265,8 +269,44 @@
     }
   });
 
+  // 雲端 Firestore 即時同步
+  function connectToCloud(roomId) {
+    if (!isCloudEnabled) return;
+    const effectiveRoom = Cloud.sanitizeRoomId(roomId || Cloud.getDefaultRoomId());
+    targetRoomId = effectiveRoom;
+    connectBar.style.display = 'none';
+    setStatus(false, '連線雲端資料庫中...');
+
+    if (typeof cloudUnsubscribe === 'function') {
+      cloudUnsubscribe();
+      cloudUnsubscribe = null;
+    }
+
+    try {
+      cloudUnsubscribe = Cloud.subscribeGuests(effectiveRoom, {
+        onData: (cloudGuests, meta) => {
+          allGuests = cloudGuests;
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(allGuests)); } catch {}
+          setStatus(true, meta && meta.fromCache
+            ? `☁️ 雲端快取模式（場次：${effectiveRoom}）`
+            : `☁️ 雲端即時同步中（場次：${effectiveRoom}）`);
+          rebuildCheckedInList();
+        },
+        onError: () => {
+          setStatus(false, '雲端同步異常，請檢查網路或權限');
+        }
+      });
+    } catch {
+      setStatus(false, '無法連線雲端資料庫');
+    }
+  }
+
   // 跨裝置 PeerJS 連線
   function connectToHost(roomId) {
+    if (isCloudEnabled) {
+      connectToCloud(roomId);
+      return;
+    }
     if (!roomId) {
       connectBar.style.display = 'flex';
       setStatus(true, '本機分頁同步模式');

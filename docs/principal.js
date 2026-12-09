@@ -5,6 +5,12 @@
   const params = new URLSearchParams(window.location.search);
   let targetRoomId = (params.get('room') || '').trim();
 
+  const Cloud = window.CloudStore || null;
+  const isCloudEnabled = Boolean(Cloud && Cloud.isConfigured() && Cloud.init());
+  let cloudUnsubscribe = null;
+  let hasLoadedCloudOnce = false;
+  let prevCheckedInIds = new Set();
+
   let guests = loadLocalGuests();
   let activeTab = 'waiting'; // 'waiting' | 'done'
   let sortOrder = 'asc'; // 'asc' | 'desc'
@@ -171,8 +177,62 @@
     }
   });
 
+  // 雲端 Firestore 即時連線
+  function connectToCloud(roomId) {
+    if (!isCloudEnabled) return;
+    const effectiveRoom = Cloud.sanitizeRoomId(roomId || Cloud.getDefaultRoomId());
+    targetRoomId = effectiveRoom;
+    connectBanner.style.display = 'none';
+    setStatus(false, '連線雲端資料庫中...');
+
+    if (typeof cloudUnsubscribe === 'function') {
+      cloudUnsubscribe();
+      cloudUnsubscribe = null;
+    }
+    hasLoadedCloudOnce = false;
+    prevCheckedInIds = new Set();
+
+    try {
+      cloudUnsubscribe = Cloud.subscribeGuests(effectiveRoom, {
+        onData: (cloudGuests, meta) => {
+          const nextCheckedInIds = new Set(cloudGuests.filter(g => g.checkedIn).map(g => g.id));
+          if (hasLoadedCloudOnce) {
+            const newlyArrived = cloudGuests.filter(g => g.checkedIn && !prevCheckedInIds.has(g.id));
+            if (newlyArrived.length > 0) {
+              newlyArrived.forEach(g => recentArrivals.set(g.id, Date.now() + 15000));
+              playGentleChime();
+              const names = newlyArrived.map(g => g.name).join('、');
+              showToast(`新貴賓報到：${names}`, 'info');
+              setTimeout(() => render(), 15200);
+            }
+          }
+          hasLoadedCloudOnce = true;
+          prevCheckedInIds = nextCheckedInIds;
+          guests = cloudGuests;
+          try { localStorage.setItem(STORAGE_KEY, JSON.stringify(guests)); } catch {}
+          setStatus(true, meta && meta.fromCache
+            ? `☁️ 雲端快取模式（場次：${effectiveRoom}）`
+            : `☁️ 雲端即時同步中（場次：${effectiveRoom}）`);
+          render();
+        },
+        onError: (err) => {
+          setStatus(false, '雲端同步異常，請檢查網路或權限');
+          showToast((err && err.code === 'permission-denied')
+            ? '雲端資料庫權限不足，請檢查 Firestore 安全規則'
+            : '雲端同步發生錯誤', 'error');
+        }
+      });
+    } catch {
+      setStatus(false, '無法連線雲端資料庫');
+    }
+  }
+
   // 跨裝置 PeerJS 連線至報到台
   function connectToHost(roomId) {
+    if (isCloudEnabled) {
+      connectToCloud(roomId);
+      return;
+    }
     if (!roomId) {
       connectBanner.style.display = 'flex';
       setStatus(true, '本機分頁同步模式');
@@ -244,7 +304,30 @@
   }
 
   // 送出「介紹完畢 / 復原」動作
-  function sendIntroduceUpdate(id, introduced) {
+  async function sendIntroduceUpdate(id, introduced) {
+    const guest = guests.find(g => g.id === id);
+    const now = introduced ? new Date().toISOString() : null;
+
+    if (isCloudEnabled) {
+      try {
+        await Cloud.updateGuest(targetRoomId || Cloud.getDefaultRoomId(), id, {
+          introduced: Boolean(introduced),
+          introducedAt: now
+        });
+        if (guest) {
+          showToast(
+            introduced ? `✓ 已標記介紹完畢：${guest.name}` : `已將 ${guest.name} 移回待介紹清單`,
+            introduced ? 'success' : 'info'
+          );
+        }
+      } catch (err) {
+        showToast((err && err.code === 'permission-denied')
+          ? '雲端寫入權限不足，無法更新介紹狀態'
+          : '更新雲端狀態失敗，請檢查網路', 'error');
+      }
+      return;
+    }
+
     // 1. 透過 PeerJS 通知報到台
     if (hostConn && hostConn.open) {
       hostConn.send({ type: 'set-introduced', id, introduced });
@@ -254,10 +337,9 @@
       bc.postMessage({ type: 'set-introduced', id, introduced });
     }
     // 3. 樂觀更新本畫面
-    const guest = guests.find(g => g.id === id);
     if (guest) {
       guest.introduced = introduced;
-      guest.introducedAt = introduced ? new Date().toISOString() : null;
+      guest.introducedAt = now;
       // 若為同裝置單機模式，也直接同步寫回 localStorage
       if (!targetRoomId || !hostConn || !hostConn.open) {
         try {

@@ -28,3 +28,28 @@
 - 校長畫面：`http://localhost:3000/principal`（或點擊報到台右上角「校長連線 QR Code」讓平板／手機掃描）
 
 > 若區網內其他手機或平板無法連線，請確認兩台裝置連到同一個 Wi-Fi，並允許 Windows 防火牆放行 Node.js 的區網連線（Port `3000`）。
+
+## 線上版（GitHub Pages）啟用 Firebase Firestore 雲端儲存
+
+線上版位於 `docs/` 資料夾，已內建 **Firebase Firestore** 雲端儲存與跨裝置即時同步（保留原本上傳 Excel/CSV 名單、追加／覆蓋與匯出功能）。
+
+1. 前往 [Firebase Console](https://console.firebase.google.com/) 建立新專案（免費 Spark 方案即可）。
+2. 左側選單點選 **建構 → Firestore Database → 建立資料庫**（建議選擇 `asia-east1` 台灣區域）。
+3. 切換至 Firestore 的 **規則（Rules）** 分頁，貼上以下規則並發布（僅開放本系統使用的 `events` 集合讀寫）：
+   ```firestore
+   rules_version = '2';
+   service cloud.firestore {
+     match /databases/{database}/documents {
+       match /events/{eventId} {
+         allow read, write: if true;
+         match /guests/{guestId} {
+           allow read, write: if true;
+         }
+       }
+     }
+   }
+   ```
+4. 點選專案左上角齒輪 **專案設定 → 您的應用程式 → 新增網頁（`</>`）應用程式**，複製 `firebaseConfig`。
+5. 打開本專案的 `docs/firebase-config.js`，將 `apiKey`、`authDomain`、`projectId`、`storageBucket`、`messagingSenderId`、`appId` 貼入並推送回 GitHub，即可啟用雲端永久儲存。
+   - 若尚未填入設定，系統會自動以原本的「本機瀏覽器 `localStorage` + PeerJS」模式運作。
+   - 啟用後，電腦上傳的名單會儲存在雲端，其他裝置直接開啟同網址（或掃描 QR Code）即可同步檢視，即使關閉報到台分頁資料也不會遺失。

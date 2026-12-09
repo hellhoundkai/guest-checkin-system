@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>來賓報到台｜來賓報到系統</title>
-  <link rel="stylesheet" href="./style.css?v=5" />
+  <link rel="stylesheet" href="./style.css?v=6" />
   <style>
     #qrContainer {
       display: inline-flex;
@@ -57,6 +57,14 @@
   </header>
 
   <main class="container">
+    <!-- 雲端設定提示列（未設定 Firebase 時顯示） -->
+    <section id="cloudNoticeBanner" class="cloud-notice" style="display: none;">
+      <div class="cloud-notice-text">
+        <strong>☁️ 目前為本機暫存模式</strong>：名單僅儲存在此瀏覽器中，換裝置或清除快取會遺失。請在專案的 <code>docs/firebase-config.js</code> 填入 Firebase 設定以啟用雲端永久儲存與跨裝置同步。
+      </div>
+      <button id="btnDismissCloudNotice" class="btn btn-outline btn-sm" type="button">暫時隱藏</button>
+    </section>
+
     <!-- 統計數字 -->
     <section class="stats-grid" aria-label="報到統計">
       <div class="stat-card accent-blue">
@@ -274,10 +282,14 @@
 
   <div id="toastContainer" class="toast-container"></div>
 
-  <!-- 前端套件：SheetJS (Excel)、QRCodeJS、PeerJS (跨裝置即時直連) -->
+  <!-- 前端套件：SheetJS (Excel)、QRCodeJS、PeerJS (備援同步)、Firebase Firestore (雲端儲存) -->
   <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="./checkin.js?v=5"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script src="./firebase-config.js?v=6"></script>
+  <script src="./cloud-store.js?v=6"></script>
+  <script src="./checkin.js?v=6"></script>
 </body>
 </html>

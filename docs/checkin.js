@@ -3,6 +3,11 @@
   const ROOM_KEY = 'guest_checkin_room_id_v1';
   const CHANNEL_NAME = 'guest-checkin-sync-channel';
 
+  const Cloud = window.CloudStore || null;
+  const isCloudEnabled = Boolean(Cloud && Cloud.isConfigured() && Cloud.init());
+  let cloudUnsubscribe = null;
+  let cloudConnected = false;
+
   let guests = loadGuests();
   let roomId = loadOrCreateRoomId();
   let currentFilter = 'all';
@@ -11,7 +16,7 @@
   let searchQuery = '';
   let selectedFile = null;
 
-  // PeerJS 與 BroadcastChannel
+  // PeerJS 與 BroadcastChannel（未設定雲端時的備援同步）
   let peer = null;
   const peerConnections = new Map(); // peerId -> DataConnection
   const bc = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL_NAME) : null;
@@ -19,6 +24,9 @@
   // DOM 元素
   const syncPill = document.getElementById('syncPill');
   const syncText = document.getElementById('syncText');
+  const cloudNoticeBanner = document.getElementById('cloudNoticeBanner');
+  const btnDismissCloudNotice = document.getElementById('btnDismissCloudNotice');
+  const uploadSubmitBtn = document.getElementById('uploadSubmitBtn');
   const btnOpenPrincipal = document.getElementById('btnOpenPrincipal');
   const btnOpenWelcome = document.getElementById('btnOpenWelcome');
   const modalOpenTarget = document.getElementById('modalOpenTarget');
@@ -90,10 +98,16 @@
   }
 
   function loadOrCreateRoomId() {
-    let saved = localStorage.getItem(ROOM_KEY);
+    if (isCloudEnabled) {
+      return Cloud.getDefaultRoomId();
+    }
+    let saved = '';
+    try {
+      saved = localStorage.getItem(ROOM_KEY) || '';
+    } catch {}
     if (!saved || !/^gcs-[a-z0-9]{6,12}$/.test(saved)) {
       saved = generateRoomId();
-      localStorage.setItem(ROOM_KEY, saved);
+      try { localStorage.setItem(ROOM_KEY, saved); } catch {}
     }
     return saved;
   }
@@ -109,8 +123,73 @@
     }
   }
 
-  function saveGuests() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(guests));
+  function saveGuests(strict = false) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(guests));
+      return true;
+    } catch (err) {
+      if (strict) {
+        const msg = err && err.name === 'QuotaExceededError'
+          ? '瀏覽器本機儲存空間已滿，名單無法儲存'
+          : '瀏覽器限制了本機儲存空間（如無痕或隱私模式），名單無法儲存';
+        throw new Error(msg);
+      }
+      return false;
+    }
+  }
+
+  function getMaxOrder() {
+    return guests.reduce((max, g, idx) => {
+      const val = typeof g.order === 'number' ? g.order : idx + 1;
+      return val > max ? val : max;
+    }, 0);
+  }
+
+  function formatCloudError(err, fallback) {
+    if (!err) return fallback;
+    if (err.code === 'permission-denied') {
+      return '雲端資料庫權限不足，請確認 Firebase Firestore 的安全規則設定';
+    }
+    if (err.code === 'unavailable') {
+      return '無法連線至雲端資料庫，請檢查網路連線';
+    }
+    return err.message || fallback;
+  }
+
+  function startCloudSync() {
+    if (!isCloudEnabled) return;
+    if (typeof cloudUnsubscribe === 'function') {
+      cloudUnsubscribe();
+      cloudUnsubscribe = null;
+    }
+    cloudConnected = false;
+    syncPill.classList.add('offline');
+    syncText.textContent = '連線雲端資料庫中...';
+
+    try {
+      cloudUnsubscribe = Cloud.subscribeGuests(roomId, {
+        onData: (cloudGuests, meta) => {
+          cloudConnected = true;
+          guests = cloudGuests;
+          saveGuests(false);
+          render();
+          syncPill.classList.remove('offline');
+          syncText.textContent = meta && meta.fromCache
+            ? `☁️ 雲端快取模式（場次：${roomId}）`
+            : `☁️ 雲端即時同步中（場次：${roomId}）`;
+        },
+        onError: (err) => {
+          cloudConnected = false;
+          syncPill.classList.add('offline');
+          syncText.textContent = '雲端同步異常，請檢查網路或權限';
+          showToast(formatCloudError(err, '雲端同步失敗'), 'error');
+        }
+      });
+    } catch (err) {
+      syncPill.classList.add('offline');
+      syncText.textContent = '雲端連線失敗';
+      showToast(formatCloudError(err, '無法啟動雲端同步'), 'error');
+    }
   }
 
   function getPrincipalUrl() {
@@ -172,9 +251,12 @@
     modalEl.classList.remove('open');
   }
 
-  // 同步廣播給所有校長畫面（本機分頁 + 跨裝置 PeerJS）
-  function broadcastSync(reason = 'update', meta = {}) {
-    saveGuests();
+  // 同步廣播給所有校長畫面（本機分頁 + 跨裝置 PeerJS；雲端模式由 Firestore 自動推播）
+  function broadcastSync(reason = 'update', meta = {}, strictSave = false) {
+    saveGuests(strictSave);
+    if (isCloudEnabled) {
+      return;
+    }
     const payload = {
       type: 'sync',
       reason,
@@ -203,6 +285,13 @@
   }
 
   function updateSyncStatusUI() {
+    if (isCloudEnabled) {
+      syncPill.classList.toggle('offline', !cloudConnected);
+      syncText.textContent = cloudConnected
+        ? `☁️ 雲端即時同步中（場次：${roomId}）`
+        : '連線雲端資料庫中...';
+      return;
+    }
     const count = peerConnections.size;
     if (!peer || peer.disconnected || peer.destroyed) {
       syncPill.classList.add('offline');
@@ -559,9 +648,15 @@
     roomCodeDisplay.textContent = roomId;
     if (modalOpenTarget) modalOpenTarget.href = url;
     if (qrDescText) {
-      qrDescText.textContent = isWelcome
-        ? '請用大螢幕電腦或拍照平板掃描下方 QR Code，即可開啟全螢幕迎賓拍照畫面（活動期間請保持本報到台分頁開啟）：'
-        : '請讓校長用平板或手機掃描下方 QR Code，即可跨裝置即時同步（活動期間請保持本報到台分頁開啟）：';
+      if (isCloudEnabled) {
+        qrDescText.textContent = isWelcome
+          ? '已啟用雲端同步：用大螢幕電腦或拍照平板掃描下方 QR Code 即可即時顯示已報到貴賓（名單已永久儲存於雲端）。'
+          : '已啟用雲端同步：請讓校長用平板或手機掃描下方 QR Code 即可跨裝置即時同步（報到台關閉資料也不會遺失）。';
+      } else {
+        qrDescText.textContent = isWelcome
+          ? '請用大螢幕電腦或拍照平板掃描下方 QR Code，即可開啟全螢幕迎賓拍照畫面（活動期間請保持本報到台分頁開啟）：'
+          : '請讓校長用平板或手機掃描下方 QR Code，即可跨裝置即時同步（活動期間請保持本報到台分頁開啟）：';
+      }
     }
     if (qrTargetTabs) {
       qrTargetTabs.querySelectorAll('button[data-qr-target]').forEach(btn => {
@@ -631,7 +726,7 @@
   });
 
   // 事件：勾選報到
-  guestTableBody.addEventListener('change', (e) => {
+  guestTableBody.addEventListener('change', async (e) => {
     const checkbox = e.target.closest('[data-action="toggle-checkin"]');
     if (!checkbox) return;
     const guest = guests.find(g => g.id === checkbox.dataset.id);
@@ -645,22 +740,45 @@
     }
 
     const now = new Date().toISOString();
-    guest.checkedIn = checkedIn;
-    if (checkedIn) {
-      guest.checkedInAt = now;
-    } else {
-      guest.checkedInAt = null;
-      guest.introduced = false;
-      guest.introducedAt = null;
+    const patch = checkedIn
+      ? { checkedIn: true, checkedInAt: now }
+      : { checkedIn: false, checkedInAt: null, introduced: false, introducedAt: null };
+
+    if (isCloudEnabled) {
+      checkbox.disabled = true;
+      try {
+        await Cloud.updateGuest(roomId, guest.id, patch);
+        showToast(checkedIn ? `✓ ${guest.name} 已報到（已同步至雲端）` : `已取消 ${guest.name} 的報到`, checkedIn ? 'success' : 'info');
+      } catch (err) {
+        checkbox.checked = !checkedIn;
+        showToast(formatCloudError(err, '更新報到狀態失敗'), 'error');
+      } finally {
+        checkbox.disabled = false;
+      }
+      return;
     }
 
-    render();
-    broadcastSync(checkedIn ? 'checkin' : 'uncheckin', { guestId: guest.id, guestName: guest.name });
-    showToast(checkedIn ? `✓ ${guest.name} 已報到（已同步至校長畫面）` : `已取消 ${guest.name} 的報到`, checkedIn ? 'success' : 'info');
+    const prevState = {
+      checkedIn: guest.checkedIn,
+      checkedInAt: guest.checkedInAt,
+      introduced: guest.introduced,
+      introducedAt: guest.introducedAt
+    };
+    Object.assign(guest, patch);
+
+    try {
+      broadcastSync(checkedIn ? 'checkin' : 'uncheckin', { guestId: guest.id, guestName: guest.name }, true);
+      render();
+      showToast(checkedIn ? `✓ ${guest.name} 已報到（已同步至校長畫面）` : `已取消 ${guest.name} 的報到`, checkedIn ? 'success' : 'info');
+    } catch (err) {
+      Object.assign(guest, prevState);
+      checkbox.checked = !checkedIn;
+      showToast(err.message || '儲存報到狀態失敗', 'error');
+    }
   });
 
   // 事件：編輯 / 刪除
-  guestTableBody.addEventListener('click', (e) => {
+  guestTableBody.addEventListener('click', async (e) => {
     const editBtn = e.target.closest('[data-action="edit"]');
     if (editBtn) {
       const guest = guests.find(g => g.id === editBtn.dataset.id);
@@ -691,10 +809,26 @@
       if (idx === -1) return;
       const target = guests[idx];
       if (!confirm(`確定要刪除來賓「${target.name}」嗎？`)) return;
+
+      if (isCloudEnabled) {
+        try {
+          await Cloud.deleteGuest(roomId, target.id);
+          showToast(`已刪除 ${target.name}`, 'info');
+        } catch (err) {
+          showToast(formatCloudError(err, '刪除來賓失敗'), 'error');
+        }
+        return;
+      }
+
       guests.splice(idx, 1);
-      render();
-      broadcastSync('delete', { guestId: target.id, guestName: target.name });
-      showToast(`已刪除 ${target.name}`, 'info');
+      try {
+        broadcastSync('delete', { guestId: target.id, guestName: target.name }, true);
+        render();
+        showToast(`已刪除 ${target.name}`, 'info');
+      } catch (err) {
+        guests.splice(idx, 0, target);
+        showToast(err.message || '儲存刪除失敗', 'error');
+      }
     }
   });
 
@@ -709,7 +843,7 @@
     inputName.focus();
   });
 
-  guestForm.addEventListener('submit', (e) => {
+  guestForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = editGuestId.value;
     const name = inputName.value.trim();
@@ -731,18 +865,36 @@
             return;
           }
         }
-        guest.name = name;
-        guest.organization = organization;
-        guest.title = title;
-        if (wantsUncheckin) {
-          guest.checkedIn = false;
-          guest.checkedInAt = null;
-          guest.introduced = false;
-          guest.introducedAt = null;
+        const updatedGuest = {
+          ...guest,
+          name,
+          organization,
+          title,
+          ...(wantsUncheckin ? { checkedIn: false, checkedInAt: null, introduced: false, introducedAt: null } : {})
+        };
+
+        if (isCloudEnabled) {
+          try {
+            await Cloud.upsertGuest(roomId, updatedGuest);
+            showToast(wantsUncheckin ? `已更新資料並取消 ${name} 的報到` : `已更新 ${name} 的資料`, 'success');
+            closeModal(guestModal);
+          } catch (err) {
+            showToast(formatCloudError(err, '更新來賓資料失敗'), 'error');
+          }
+          return;
         }
-        render();
-        broadcastSync(wantsUncheckin ? 'uncheckin' : 'update', { guestId: guest.id, guestName: guest.name });
-        showToast(wantsUncheckin ? `已更新資料並取消 ${name} 的報到` : `已更新 ${name} 的資料`, 'success');
+
+        const snapshot = { ...guest };
+        Object.assign(guest, updatedGuest);
+        try {
+          broadcastSync(wantsUncheckin ? 'uncheckin' : 'update', { guestId: guest.id, guestName: guest.name }, true);
+          render();
+          showToast(wantsUncheckin ? `已更新資料並取消 ${name} 的報到` : `已更新 ${name} 的資料`, 'success');
+          closeModal(guestModal);
+        } catch (err) {
+          Object.assign(guest, snapshot);
+          showToast(err.message || '儲存資料失敗', 'error');
+        }
       }
     } else {
       const checkedIn = inputImmediateCheckin.checked;
@@ -755,14 +907,32 @@
         checkedInAt: checkedIn ? now : null,
         introduced: false,
         introducedAt: null,
-        createdAt: now
+        createdAt: now,
+        order: getMaxOrder() + 1
       };
+
+      if (isCloudEnabled) {
+        try {
+          await Cloud.upsertGuest(roomId, newGuest);
+          showToast(checkedIn ? `已新增並報到：${name}` : `已新增來賓：${name}`, 'success');
+          closeModal(guestModal);
+        } catch (err) {
+          showToast(formatCloudError(err, '新增來賓失敗'), 'error');
+        }
+        return;
+      }
+
       guests.push(newGuest);
-      render();
-      broadcastSync(checkedIn ? 'checkin' : 'add', { guestId: newGuest.id, guestName: newGuest.name });
-      showToast(checkedIn ? `已新增並報到：${name}` : `已新增來賓：${name}`, 'success');
+      try {
+        broadcastSync(checkedIn ? 'checkin' : 'add', { guestId: newGuest.id, guestName: newGuest.name }, true);
+        render();
+        showToast(checkedIn ? `已新增並報到：${name}` : `已新增來賓：${name}`, 'success');
+        closeModal(guestModal);
+      } catch (err) {
+        guests.pop();
+        showToast(err.message || '儲存來賓失敗', 'error');
+      }
     }
-    closeModal(guestModal);
   });
 
   // 上傳 Excel
@@ -795,6 +965,20 @@
     }
   });
 
+  async function readWorkbookFromFile(file) {
+    const arrayBuffer = await file.arrayBuffer();
+    const isCsv = /\.csv$/i.test(file.name || '');
+    if (isCsv && typeof TextDecoder !== 'undefined') {
+      try {
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(arrayBuffer);
+        return XLSX.read(text, { type: 'string' });
+      } catch {
+        // 非 UTF-8（例如 Big5 / ANSI CSV）則退回原本的 array 解析
+      }
+    }
+    return XLSX.read(arrayBuffer, { type: 'array' });
+  }
+
   uploadForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!selectedFile) {
@@ -813,9 +997,14 @@
       }
     }
 
+    const origBtnText = uploadSubmitBtn ? uploadSubmitBtn.textContent : '開始匯入';
+    if (uploadSubmitBtn) {
+      uploadSubmitBtn.disabled = true;
+      uploadSubmitBtn.textContent = isCloudEnabled ? '上傳儲存中...' : '匯入中...';
+    }
+
     try {
-      const arrayBuffer = await selectedFile.arrayBuffer();
-      const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+      const workbook = await readWorkbookFromFile(selectedFile);
       const firstSheetName = workbook.SheetNames[0];
       if (!firstSheetName) throw new Error('Excel 檔案中沒有工作表');
 
@@ -835,6 +1024,7 @@
       );
 
       const now = new Date().toISOString();
+      const baseOrder = mode === 'replace' ? 0 : getMaxOrder();
       const imported = [];
       for (const row of rows) {
         const name = pickColumnValue(row, nameKeys, !hasRecognizedHeader, 0);
@@ -851,7 +1041,8 @@
           checkedInAt: null,
           introduced: false,
           introducedAt: null,
-          createdAt: now
+          createdAt: now,
+          order: baseOrder + imported.length + 1
         });
       }
 
@@ -859,18 +1050,36 @@
         throw new Error('找不到有效的來賓資料，請確認檔案包含「姓名」、「單位」、「職稱」欄位');
       }
 
+      if (isCloudEnabled) {
+        await Cloud.batchImportGuests(roomId, imported, mode, baseOrder);
+        showToast(`成功匯入 ${imported.length} 位來賓（已儲存至雲端）！`, 'success');
+        closeModal(uploadModal);
+        return;
+      }
+
+      const prevGuests = [...guests];
       if (mode === 'replace') {
         guests = imported;
       } else {
         guests.push(...imported);
       }
 
-      render();
-      broadcastSync('upload', { count: imported.length, mode });
-      showToast(`成功匯入 ${imported.length} 位來賓！`, 'success');
-      closeModal(uploadModal);
+      try {
+        broadcastSync('upload', { count: imported.length, mode }, true);
+        render();
+        showToast(`成功匯入 ${imported.length} 位來賓！`, 'success');
+        closeModal(uploadModal);
+      } catch (saveErr) {
+        guests = prevGuests;
+        throw saveErr;
+      }
     } catch (err) {
-      showToast(err.message || '無法解析 Excel 檔案', 'error');
+      showToast(formatCloudError(err, err.message || '無法解析 Excel 檔案'), 'error');
+    } finally {
+      if (uploadSubmitBtn) {
+        uploadSubmitBtn.disabled = false;
+        uploadSubmitBtn.textContent = origBtnText;
+      }
     }
   });
 
@@ -879,7 +1088,7 @@
   document.getElementById('btnTemplateInModal').addEventListener('click', downloadTemplate);
   document.getElementById('btnExportExcel').addEventListener('click', exportExcel);
 
-  document.getElementById('btnClearAll').addEventListener('click', () => {
+  document.getElementById('btnClearAll').addEventListener('click', async () => {
     if (guests.length === 0) {
       showToast('名單已經是空的', 'info');
       return;
@@ -887,10 +1096,27 @@
     if (!confirm(`確定要清空全部 ${guests.length} 筆來賓名單與報到紀錄嗎？此動作無法復原。`)) {
       return;
     }
+
+    if (isCloudEnabled) {
+      try {
+        await Cloud.clearAllGuests(roomId);
+        showToast('已清空雲端全部名單', 'info');
+      } catch (err) {
+        showToast(formatCloudError(err, '清空雲端名單失敗'), 'error');
+      }
+      return;
+    }
+
+    const prevGuests = [...guests];
     guests = [];
-    render();
-    broadcastSync('clear', {});
-    showToast('已清空全部名單', 'info');
+    try {
+      broadcastSync('clear', {}, true);
+      render();
+      showToast('已清空全部名單', 'info');
+    } catch (err) {
+      guests = prevGuests;
+      showToast(err.message || '清空名單失敗', 'error');
+    }
   });
 
   // QR Code 彈窗與更換代碼
@@ -909,13 +1135,23 @@
   }
 
   document.getElementById('btnRegenRoom').addEventListener('click', () => {
-    if (!confirm('更換連線代碼後，已連線的校長平板需要重新掃描新的 QR Code，確定要更換嗎？')) return;
+    const confirmMsg = isCloudEnabled
+      ? '更換活動場次代碼將切換至一份全新的雲端名單，且校長平板需重新掃描 QR Code，確定要更換嗎？'
+      : '更換連線代碼後，已連線的校長平板需要重新掃描新的 QR Code，確定要更換嗎？';
+    if (!confirm(confirmMsg)) return;
     roomId = generateRoomId();
-    localStorage.setItem(ROOM_KEY, roomId);
+    try { localStorage.setItem(ROOM_KEY, roomId); } catch {}
+    if (isCloudEnabled) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('room', roomId);
+      window.history.replaceState({}, '', url.toString());
+      startCloudSync();
+    } else {
+      initPeerHost();
+    }
     updatePrincipalLinks();
-    initPeerHost();
     renderQrModal();
-    showToast('已產生新的連線代碼', 'info');
+    showToast('已切換至新的連線代碼', 'info');
   });
 
   document.getElementById('btnCopyUrl').addEventListener('click', async () => {
@@ -928,6 +1164,12 @@
       showToast('已複製校長畫面網址', 'success');
     }
   });
+
+  if (btnDismissCloudNotice && cloudNoticeBanner) {
+    btnDismissCloudNotice.addEventListener('click', () => {
+      cloudNoticeBanner.style.display = 'none';
+    });
+  }
 
   // 關閉彈窗
   document.querySelectorAll('[data-close-modal]').forEach(btn => {
@@ -952,5 +1194,11 @@
   // 啟動
   updatePrincipalLinks();
   render();
-  initPeerHost();
+  if (isCloudEnabled) {
+    if (cloudNoticeBanner) cloudNoticeBanner.style.display = 'none';
+    startCloudSync();
+  } else {
+    if (cloudNoticeBanner) cloudNoticeBanner.style.display = 'flex';
+    initPeerHost();
+  }
 })();
