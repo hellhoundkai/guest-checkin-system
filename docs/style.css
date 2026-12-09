@@ -244,6 +244,30 @@ html, body {
 .stat-card.accent-amber .stat-value { color: var(--warning); }
 .stat-card.accent-slate .stat-value { color: #475569; }
 
+/* 頂部標題 + 搜尋操作列固定置頂群組 */
+.sticky-header-stack {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+}
+
+.sticky-header-stack .topbar {
+  position: static;
+  box-shadow: none;
+}
+
+.sticky-toolbar {
+  background: var(--surface);
+  border-bottom: 1.5px solid #cbd5e1;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  padding: 12px 24px;
+}
+
+.sticky-toolbar-inner {
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
 /* 工具列卡片 */
 .toolbar-card {
   background: var(--surface);
@@ -472,8 +496,8 @@ html, body {
   box-shadow: var(--shadow-sm);
   padding: 18px;
   position: sticky;
-  top: 84px;
-  max-height: calc(100vh - 104px);
+  top: 158px;
+  max-height: calc(100vh - 174px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -686,6 +710,23 @@ table.guest-table {
   font-weight: 700;
   color: #334155;
   white-space: nowrap;
+}
+
+/* 表格操作欄：編輯與刪除大按鈕（上下兩行） */
+.row-action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 96px;
+}
+
+.row-action-btn {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 1rem;
+  border-radius: 10px;
+  border-width: 1.5px;
+  justify-content: center;
 }
 
 /* 徽章 */

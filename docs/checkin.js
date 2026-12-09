@@ -5,8 +5,11 @@
 
   const Cloud = window.CloudStore || null;
   const isCloudEnabled = Boolean(Cloud && Cloud.isConfigured() && Cloud.init());
+  const deviceId = 'dev-' + Math.random().toString(36).slice(2, 10);
+  const inFlightCheckins = new Set();
   let cloudUnsubscribe = null;
   let cloudConnected = false;
+  let hasLoadedCloudOnce = false;
 
   let guests = loadGuests();
   let roomId = loadOrCreateRoomId();
@@ -163,20 +166,49 @@
       cloudUnsubscribe = null;
     }
     cloudConnected = false;
+    hasLoadedCloudOnce = false;
     syncPill.classList.add('offline');
     syncText.textContent = '連線雲端資料庫中...';
 
     try {
       cloudUnsubscribe = Cloud.subscribeGuests(roomId, {
         onData: (cloudGuests, meta) => {
+          const prevMap = new Map(guests.map(g => [g.id, g]));
+          const changes = (meta && Array.isArray(meta.changes)) ? meta.changes : [];
+
+          if (hasLoadedCloudOnce && !(meta && meta.hasPendingWrites) && changes.length > 0 && changes.length <= 5) {
+            for (const chg of changes) {
+              const g = chg.guest;
+              if (!g || g.updatedBy === deviceId) continue;
+              const prev = prevMap.get(g.id);
+              if (chg.type === 'modified' && prev) {
+                if (!prev.checkedIn && g.checkedIn) {
+                  showToast(`🔄 另一台裝置已報到：${g.name}`, 'info');
+                } else if (prev.checkedIn && !g.checkedIn) {
+                  showToast(`🔄 另一台裝置已取消報到：${g.name}`, 'info');
+                } else if (!prev.introduced && g.introduced) {
+                  showToast(`🎤 校長已介紹完畢：${g.name}`, 'success');
+                } else if (prev.introduced && !g.introduced) {
+                  showToast(`🎤 校長已復原待介紹：${g.name}`, 'info');
+                }
+              } else if (chg.type === 'added' && !prev) {
+                showToast(`🔄 另一台裝置新增來賓：${g.name}`, 'info');
+              } else if (chg.type === 'removed' && prev) {
+                showToast(`🔄 另一台裝置已刪除：${prev.name}`, 'info');
+              }
+            }
+          }
+
+          hasLoadedCloudOnce = true;
           cloudConnected = true;
           guests = cloudGuests;
           saveGuests(false);
+          notifyLocalTabs('sync', {});
           render();
           syncPill.classList.remove('offline');
           syncText.textContent = meta && meta.fromCache
             ? `☁️ 雲端快取模式（場次：${roomId}）`
-            : `☁️ 雲端即時同步中（場次：${roomId}）`;
+            : `☁️ 多機即時同步中（場次：${roomId}）`;
         },
         onError: (err) => {
           cloudConnected = false;
@@ -524,6 +556,16 @@
       return true;
     });
 
+    // 未報到排前面，已報到的來賓自動移至表單最後面
+    filtered.sort((a, b) => {
+      const aChecked = Boolean(a.checkedIn);
+      const bChecked = Boolean(b.checkedIn);
+      if (aChecked !== bChecked) {
+        return aChecked ? 1 : -1;
+      }
+      return 0;
+    });
+
     if (filtered.length === 0) {
       guestTableBody.innerHTML = '';
       emptyState.style.display = 'block';
@@ -566,12 +608,11 @@
           <td class="guest-name-cell">${escapeHtml(g.name)}</td>
           <td>${escapeHtml(g.organization) || '<span style="color:#94a3b8;">—</span>'}</td>
           <td>${escapeHtml(g.title) || '<span style="color:#94a3b8;">—</span>'}</td>
-          <td class="time-text">${formatTime(g.checkedInAt)}</td>
           <td>${introBadge}</td>
           <td>
-            <div style="display:flex; gap:6px;">
-              <button class="btn btn-outline btn-sm" data-action="edit" data-id="${escapeHtml(g.id)}" type="button">編輯</button>
-              <button class="btn btn-danger-outline btn-sm" data-action="delete" data-id="${escapeHtml(g.id)}" type="button">刪除</button>
+            <div class="row-action-stack">
+              <button class="btn btn-outline row-action-btn" data-action="edit" data-id="${escapeHtml(g.id)}" type="button">編輯</button>
+              <button class="btn btn-danger-outline row-action-btn" data-action="delete" data-id="${escapeHtml(g.id)}" type="button">刪除</button>
             </div>
           </td>
         </tr>
@@ -753,16 +794,19 @@
 
     const now = new Date().toISOString();
     const patch = checkedIn
-      ? { checkedIn: true, checkedInAt: now }
-      : { checkedIn: false, checkedInAt: null, introduced: false, introducedAt: null };
+      ? { checkedIn: true, checkedInAt: now, updatedBy: deviceId }
+      : { checkedIn: false, checkedInAt: null, introduced: false, introducedAt: null, updatedBy: deviceId };
 
     if (isCloudEnabled) {
+      if (inFlightCheckins.has(guest.id)) return;
+      inFlightCheckins.add(guest.id);
       // 先樂觀更新畫面並即時通知同裝置分頁，同時寫入雲端推播給其他裝置
       const prevState = {
         checkedIn: guest.checkedIn,
         checkedInAt: guest.checkedInAt,
         introduced: guest.introduced,
-        introducedAt: guest.introducedAt
+        introducedAt: guest.introducedAt,
+        updatedBy: guest.updatedBy
       };
       Object.assign(guest, patch);
       render();
@@ -775,6 +819,8 @@
         Object.assign(guest, prevState);
         render();
         showToast(formatCloudError(err, '更新報到狀態失敗'), 'error');
+      } finally {
+        inFlightCheckins.delete(guest.id);
       }
       return;
     }
@@ -891,6 +937,7 @@
           name,
           organization,
           title,
+          updatedBy: deviceId,
           ...(wantsUncheckin ? { checkedIn: false, checkedInAt: null, introduced: false, introducedAt: null } : {})
         };
 
@@ -929,7 +976,8 @@
         introduced: false,
         introducedAt: null,
         createdAt: now,
-        order: getMaxOrder() + 1
+        order: getMaxOrder() + 1,
+        updatedBy: deviceId
       };
 
       if (isCloudEnabled) {

@@ -54,8 +54,7 @@
       // 不啟用 IndexedDB multi-tab persistence，避免多分頁搶鎖造成數秒延遲（本機已用 localStorage 快取）
       try {
         dbInstance.settings({
-          experimentalAutoDetectLongPolling: true,
-          merge: true
+          experimentalAutoDetectLongPolling: true
         });
       } catch {}
 
@@ -96,7 +95,8 @@
       introduced: Boolean(d.introduced),
       introducedAt: d.introducedAt || null,
       createdAt: d.createdAt || new Date().toISOString(),
-      order: typeof d.order === 'number' ? d.order : 0
+      order: typeof d.order === 'number' ? d.order : 0,
+      updatedBy: d.updatedBy || ''
     };
   }
 
@@ -119,8 +119,18 @@
           list.push(normalizeGuest(doc.id, doc.data()));
         });
         sortGuests(list);
+        const changes = typeof snapshot.docChanges === 'function'
+          ? snapshot.docChanges().map((chg) => ({
+            type: chg.type,
+            guest: normalizeGuest(chg.doc.id, chg.doc.data())
+          }))
+          : [];
         if (typeof onData === 'function') {
-          onData(list, { fromCache: snapshot.metadata ? snapshot.metadata.fromCache : false });
+          onData(list, {
+            fromCache: snapshot.metadata ? snapshot.metadata.fromCache : false,
+            hasPendingWrites: snapshot.metadata ? snapshot.metadata.hasPendingWrites : false,
+            changes
+          });
         }
       },
       (err) => {

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>來賓報到台｜來賓報到系統</title>
-  <link rel="stylesheet" href="./style.css?v=12" />
+  <link rel="stylesheet" href="./style.css?v=13" />
   <style>
     #qrContainer {
       display: inline-flex;
@@ -35,26 +35,47 @@
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <div class="brand-icon">📋</div>
-        <div>
-          <h1>來賓報到管理系統</h1>
-          <div class="brand-sub">報到台操作畫面・勾選後即時同步至校長畫面</div>
+  <div class="sticky-header-stack">
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-icon">📋</div>
+          <div>
+            <h1>來賓報到管理系統</h1>
+            <div class="brand-sub">報到台操作畫面・勾選後即時同步至校長畫面</div>
+          </div>
+        </div>
+        <div class="topbar-actions">
+          <div id="syncPill" class="sync-pill">
+            <span class="sync-dot"></span>
+            <span id="syncText">準備連線中...</span>
+          </div>
+          <button id="btnShowQr" class="btn btn-ghost-light" type="button">📱 連線 QR Code</button>
+          <a id="btnOpenWelcome" href="./welcome.html" target="_blank" class="btn btn-ghost-light">📸 歡迎拍照畫面</a>
+          <a id="btnOpenPrincipal" href="./principal.html" target="_blank" class="btn btn-white">🎤 校長畫面</a>
         </div>
       </div>
-      <div class="topbar-actions">
-        <div id="syncPill" class="sync-pill">
-          <span class="sync-dot"></span>
-          <span id="syncText">準備連線中...</span>
+    </header>
+
+    <!-- 固定置頂的搜尋與操作列 -->
+    <div class="sticky-toolbar" aria-label="搜尋與名單操作">
+      <div class="sticky-toolbar-inner">
+        <div class="toolbar-row">
+          <div class="search-box">
+            <span class="search-icon">🔍</span>
+            <input id="searchInput" type="search" placeholder="搜尋姓名、單位或職稱..." autocomplete="off" />
+          </div>
+          <div class="action-group">
+            <button id="btnAddGuest" class="btn btn-primary" type="button">＋ 新增來賓</button>
+            <button id="btnUploadExcel" class="btn btn-success" type="button">📤 上傳 Excel 名單</button>
+            <button id="btnDownloadTemplate" class="btn btn-outline" type="button">📥 下載 Excel 範本</button>
+            <button id="btnExportExcel" class="btn btn-outline" type="button">📊 匯出報到紀錄</button>
+            <button id="btnClearAll" class="btn btn-danger-outline" type="button">🗑 清空名單</button>
+          </div>
         </div>
-        <button id="btnShowQr" class="btn btn-ghost-light" type="button">📱 連線 QR Code</button>
-        <a id="btnOpenWelcome" href="./welcome.html" target="_blank" class="btn btn-ghost-light">📸 歡迎拍照畫面</a>
-        <a id="btnOpenPrincipal" href="./principal.html" target="_blank" class="btn btn-white">🎤 校長畫面</a>
       </div>
     </div>
-  </header>
+  </div>
 
   <main class="container">
     <!-- 雲端設定提示列（未設定 Firebase 時顯示） -->
@@ -82,23 +103,6 @@
       <div class="stat-card accent-amber">
         <span class="stat-label">校長已介紹完畢</span>
         <span id="statIntroduced" class="stat-value">0</span>
-      </div>
-    </section>
-
-    <!-- 頂部搜尋與操作列 -->
-    <section class="toolbar-card">
-      <div class="toolbar-row">
-        <div class="search-box">
-          <span class="search-icon">🔍</span>
-          <input id="searchInput" type="search" placeholder="搜尋姓名、單位或職稱..." autocomplete="off" />
-        </div>
-        <div class="action-group">
-          <button id="btnAddGuest" class="btn btn-primary" type="button">＋ 新增來賓</button>
-          <button id="btnUploadExcel" class="btn btn-success" type="button">📤 上傳 Excel 名單</button>
-          <button id="btnDownloadTemplate" class="btn btn-outline" type="button">📥 下載 Excel 範本</button>
-          <button id="btnExportExcel" class="btn btn-outline" type="button">📊 匯出報到紀錄</button>
-          <button id="btnClearAll" class="btn btn-danger-outline" type="button">🗑 清空名單</button>
-        </div>
       </div>
     </section>
 
@@ -145,9 +149,8 @@
                 <th>姓名</th>
                 <th>單位</th>
                 <th>職稱</th>
-                <th style="width: 100px;">報到時間</th>
                 <th style="width: 135px;">校長介紹狀態</th>
-                <th style="width: 124px;">操作</th>
+                <th style="width: 118px;">操作</th>
               </tr>
             </thead>
             <tbody id="guestTableBody">
@@ -289,7 +292,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
   <script src="./firebase-config.js?v=7"></script>
-  <script src="./cloud-store.js?v=8"></script>
-  <script src="./checkin.js?v=8"></script>
+  <script src="./cloud-store.js?v=13"></script>
+  <script src="./checkin.js?v=13"></script>
 </body>
 </html>
