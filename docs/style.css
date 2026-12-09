@@ -1328,3 +1328,17 @@ body.principal-page.font-xlarge { --p-scale: 1.45; }
     padding: 14px 16px;
   }
 }
+
+/* 統一字重：所有文字不加粗，僅保留來賓姓名加粗 */
+body *:not(.guest-name-cell):not(.p-guest-name) {
+  font-weight: 400 !important;
+}
+
+.guest-table td.guest-name-cell,
+.p-guest-name {
+  font-weight: 900 !important;
+}
+
+.checkin-checkbox:checked::after {
+  font-weight: 700 !important;
+}
