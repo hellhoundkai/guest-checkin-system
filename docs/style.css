@@ -574,12 +574,12 @@ table.guest-table {
 }
 
 .guest-table td {
-  padding: 16px 16px;
+  padding: 15px 16px;
   border-bottom: 1.5px solid #cbd5e1;
   vertical-align: middle;
-  font-size: 1.08rem;
-  font-weight: 600;
-  color: #0f172a;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: #1e293b;
 }
 
 .guest-table tr:last-child td {
@@ -659,11 +659,12 @@ table.guest-table {
 }
 
 .guest-name-cell {
-  font-size: 1.48rem;
+  font-size: 1.85rem;
   font-weight: 900;
   color: #020617;
-  letter-spacing: 0.04em;
-  line-height: 1.3;
+  letter-spacing: 0.05em;
+  line-height: 1.25;
+  white-space: nowrap;
 }
 
 .guest-table tbody tr.is-checked-in .guest-name-cell {
