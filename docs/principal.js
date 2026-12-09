@@ -158,12 +158,20 @@
     syncText.textContent = text;
   }
 
-  // 同裝置分頁同步
+  // 同裝置分頁同步（即使在雲端模式下也做毫秒級加速，避免等待網路往返）
   if (bc) {
     bc.onmessage = (evt) => {
-      if (evt.data && evt.data.type === 'sync') {
-        applyIncomingSync(evt.data);
-        if (!targetRoomId) {
+      const data = evt.data;
+      if (data && data.type === 'sync' && Array.isArray(data.guests)) {
+        if (isCloudEnabled && data.roomId && targetRoomId && data.roomId !== targetRoomId) {
+          return;
+        }
+        if (isCloudEnabled) {
+          prevCheckedInIds = new Set(data.guests.filter(g => g.checkedIn).map(g => g.id));
+          hasLoadedCloudOnce = true;
+        }
+        applyIncomingSync(data);
+        if (!targetRoomId && !isCloudEnabled) {
           setStatus(true, '本機即時同步中');
         }
       }
@@ -309,18 +317,32 @@
     const now = introduced ? new Date().toISOString() : null;
 
     if (isCloudEnabled) {
+      // 先樂觀更新畫面並即時通知同裝置分頁，避免等待雲端寫入往返
+      const prevIntroduced = guest ? guest.introduced : false;
+      const prevIntroducedAt = guest ? guest.introducedAt : null;
+      if (guest) {
+        guest.introduced = Boolean(introduced);
+        guest.introducedAt = now;
+        render();
+        showToast(
+          introduced ? `✓ 已標記介紹完畢：${guest.name}` : `已將 ${guest.name} 移回待介紹清單`,
+          introduced ? 'success' : 'info'
+        );
+      }
+      if (bc) {
+        try { bc.postMessage({ type: 'set-introduced', id, introduced }); } catch {}
+      }
       try {
         await Cloud.updateGuest(targetRoomId || Cloud.getDefaultRoomId(), id, {
           introduced: Boolean(introduced),
           introducedAt: now
         });
-        if (guest) {
-          showToast(
-            introduced ? `✓ 已標記介紹完畢：${guest.name}` : `已將 ${guest.name} 移回待介紹清單`,
-            introduced ? 'success' : 'info'
-          );
-        }
       } catch (err) {
+        if (guest) {
+          guest.introduced = prevIntroduced;
+          guest.introducedAt = prevIntroducedAt;
+          render();
+        }
         showToast((err && err.code === 'permission-denied')
           ? '雲端寫入權限不足，無法更新介紹狀態'
           : '更新雲端狀態失敗，請檢查網路', 'error');

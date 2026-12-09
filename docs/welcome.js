@@ -250,12 +250,16 @@
     rebuildCheckedInList();
   }
 
-  // 同裝置分頁同步
+  // 同裝置分頁同步（即使在雲端模式下也做毫秒級加速）
   if (bc) {
     bc.onmessage = (evt) => {
-      if (evt.data && evt.data.type === 'sync') {
-        applyIncomingSync(evt.data);
-        if (!targetRoomId) {
+      const data = evt.data;
+      if (data && data.type === 'sync' && Array.isArray(data.guests)) {
+        if (isCloudEnabled && data.roomId && targetRoomId && data.roomId !== targetRoomId) {
+          return;
+        }
+        applyIncomingSync(data);
+        if (!targetRoomId && !isCloudEnabled) {
           setStatus(true, '本機即時同步中');
         }
       }

@@ -251,9 +251,25 @@
     modalEl.classList.remove('open');
   }
 
-  // 同步廣播給所有校長畫面（本機分頁 + 跨裝置 PeerJS；雲端模式由 Firestore 自動推播）
+  // 即時通知同裝置分頁（BroadcastChannel 毫秒級同步，搭配雲端 Firestore 跨裝置同步）
+  function notifyLocalTabs(reason = 'update', meta = {}) {
+    if (!bc) return;
+    try {
+      bc.postMessage({
+        type: 'sync',
+        reason,
+        meta,
+        guests,
+        roomId,
+        timestamp: new Date().toISOString()
+      });
+    } catch {}
+  }
+
+  // 同步廣播給所有校長畫面（本機分頁 + 跨裝置 PeerJS；雲端模式由 Firestore 推播跨裝置 + BC 加速同機分頁）
   function broadcastSync(reason = 'update', meta = {}, strictSave = false) {
     saveGuests(strictSave);
+    notifyLocalTabs(reason, meta);
     if (isCloudEnabled) {
       return;
     }
@@ -265,10 +281,6 @@
       roomId,
       timestamp: new Date().toISOString()
     };
-
-    if (bc) {
-      bc.postMessage(payload);
-    }
 
     for (const [pid, conn] of peerConnections.entries()) {
       if (conn && conn.open) {
@@ -745,15 +757,24 @@
       : { checkedIn: false, checkedInAt: null, introduced: false, introducedAt: null };
 
     if (isCloudEnabled) {
-      checkbox.disabled = true;
+      // 先樂觀更新畫面並即時通知同裝置分頁，同時寫入雲端推播給其他裝置
+      const prevState = {
+        checkedIn: guest.checkedIn,
+        checkedInAt: guest.checkedInAt,
+        introduced: guest.introduced,
+        introducedAt: guest.introducedAt
+      };
+      Object.assign(guest, patch);
+      render();
+      notifyLocalTabs(checkedIn ? 'checkin' : 'uncheckin', { guestId: guest.id, guestName: guest.name });
+
       try {
         await Cloud.updateGuest(roomId, guest.id, patch);
         showToast(checkedIn ? `✓ ${guest.name} 已報到（已同步至雲端）` : `已取消 ${guest.name} 的報到`, checkedIn ? 'success' : 'info');
       } catch (err) {
-        checkbox.checked = !checkedIn;
+        Object.assign(guest, prevState);
+        render();
         showToast(formatCloudError(err, '更新報到狀態失敗'), 'error');
-      } finally {
-        checkbox.disabled = false;
       }
       return;
     }

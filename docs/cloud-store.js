@@ -50,9 +50,13 @@
 
       dbInstance = window.firebase.firestore();
 
-      // 嘗試啟用離線快取（若為無痕模式或舊瀏覽器不支援則靜默略過）
+      // 避免校園網路／防毒軟體阻擋 WebChannel 導致延遲，自動偵測並切換最佳即時連線
+      // 不啟用 IndexedDB multi-tab persistence，避免多分頁搶鎖造成數秒延遲（本機已用 localStorage 快取）
       try {
-        dbInstance.enablePersistence({ synchronizeTabs: true }).catch(() => {});
+        dbInstance.settings({
+          experimentalAutoDetectLongPolling: true,
+          merge: true
+        });
       } catch {}
 
       initError = null;
@@ -130,19 +134,16 @@
     const col = guestsCollection(roomId);
     const payload = normalizeGuest(guest.id, guest);
     await col.doc(payload.id).set(payload, { merge: true });
-    await touchEvent(roomId, 'upsert');
   }
 
   async function updateGuest(roomId, guestId, patch) {
     const col = guestsCollection(roomId);
     await col.doc(String(guestId)).set(patch, { merge: true });
-    await touchEvent(roomId, 'update');
   }
 
   async function deleteGuest(roomId, guestId) {
     const col = guestsCollection(roomId);
     await col.doc(String(guestId)).delete();
-    await touchEvent(roomId, 'delete');
   }
 
   async function clearAllGuests(roomId) {
@@ -160,7 +161,6 @@
       }
       await batch.commit();
     }
-    await touchEvent(roomId, 'clear');
   }
 
   async function batchImportGuests(roomId, importedGuests, mode = 'append', existingMaxOrder = 0) {
@@ -182,8 +182,6 @@
       });
       await batch.commit();
     }
-
-    await touchEvent(roomId, `upload_${mode}`);
   }
 
   async function touchEvent(roomId, reason) {
