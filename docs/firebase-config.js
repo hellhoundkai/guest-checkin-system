@@ -11,12 +11,12 @@
  * 注意：若維持空白，系統會自動以原本的「本機瀏覽器暫存（localStorage）+ PeerJS」模式運作。
  */
 window.FIREBASE_CONFIG = {
-  apiKey: '',
-  authDomain: '',
-  projectId: '',
-  storageBucket: '',
-  messagingSenderId: '',
-  appId: ''
+  apiKey: 'AIzaSyA60T3n2ODfqBTa_hG0gyWgi9C_sTI1pAU',
+  authDomain: 'guest-checkin-system-5880a.firebaseapp.com',
+  projectId: 'guest-checkin-system-5880a',
+  storageBucket: 'guest-checkin-system-5880a.firebasestorage.app',
+  messagingSenderId: '516471218007',
+  appId: '1:516471218007:web:2e9675c69557a1e15a2812'
 };
 
 // 預設雲端活動場次代碼（未帶 ?room=... 參數時，所有裝置皆會讀寫同一份名單）
