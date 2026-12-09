@@ -574,12 +574,22 @@ table.guest-table {
 }
 
 .guest-table td {
-  padding: 15px 16px;
+  padding: 15px 14px;
   border-bottom: 1.5px solid #cbd5e1;
   vertical-align: middle;
   font-size: 0.95rem;
   font-weight: 500;
   color: #1e293b;
+}
+
+.guest-table th:nth-child(3),
+.guest-table td:nth-child(3) {
+  width: 155px;
+  max-width: 155px;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.4;
 }
 
 .guest-table tr:last-child td {
@@ -658,8 +668,8 @@ table.guest-table {
   color: #065f46;
 }
 
-.guest-name-cell {
-  font-size: 1.85rem;
+.guest-table td.guest-name-cell {
+  font-size: 30px;
   font-weight: 900;
   color: #020617;
   letter-spacing: 0.05em;
@@ -667,7 +677,7 @@ table.guest-table {
   white-space: nowrap;
 }
 
-.guest-table tbody tr.is-checked-in .guest-name-cell {
+.guest-table tbody tr.is-checked-in td.guest-name-cell {
   color: #064e3b;
 }
 
